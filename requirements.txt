@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+sqlmodel
+psycopg[binary]
+alembic
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+pydantic-settings
+email-validator
+apscheduler
+pytest
+httpx
+ruff
+black
