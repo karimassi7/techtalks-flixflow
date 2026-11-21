@@ -8,9 +8,11 @@ python-jose[cryptography]
 passlib[bcrypt]
 python-multipart
 pydantic-settings
+dependency-injector
 email-validator
 apscheduler
 pytest
 httpx
 ruff
 black
+

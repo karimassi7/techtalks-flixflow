@@ -1,0 +1,49 @@
+src/
+│
+├── application/
+│   ├── services/
+│   │   ├── user_service.py
+│   │   └── product_service.py
+│   │
+│   ├── service_interfaces/
+│   │   ├── user_service_interface.py
+│   │   └── product_service_interface.py
+│   │
+│   └── dtos/
+│       ├── user_dto.py
+│       └── product_dto.py
+│
+├── infrastructure/
+│   ├── session.py (to connect to the db)
+│   ├── models/
+│   │   ├── user_model.py
+│   │   └── product_model.py
+│   │
+│   ├── repositories/
+│   │   ├── user_repository.py
+│   │   └── product_repository.py
+│   │
+│   └── repository_interfaces/
+│       ├── user_repository_interface.py
+│       └── product_repository_interface.py
+│
+├── representation/
+│   ├── controllers/
+│   │   ├── user_controller.py
+│   │   └── product_controller.py
+│   │
+│   └── schemas/
+│       ├── user_schema.py
+│       └── product_schema.py
+│
+├── core/
+│   ├── auth.py
+│   └── config.py
+│   └── di.py (dependency injection)
+│
+└── main.py
+
+rules:
+a controller can not call a repository
+a service call needed repositories
+a di to inject the services by the repositories
