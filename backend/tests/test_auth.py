@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from jose import jwt
@@ -13,6 +13,7 @@ _PASSWORD = "password123"
 _REGISTER_URL = "/api/v1/auth/register"
 _LOGIN_URL = "/api/v1/auth/login"
 _ADMIN_URL = "/api/v1/test-auth/admin-only"
+_STAFF_URL = "/api/v1/test-auth/staff-only"
 _INVALID_CREDENTIALS = {"detail": "Invalid email or password"}
 
 
@@ -83,8 +84,8 @@ def test_login_success(client: TestClient) -> None:
     )
     assert payload["sub"] == str(created.json()["id"])
     assert payload["role"] == "customer"
-    expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
-    remaining = expires_at - datetime.now(timezone.utc)
+    expires_at = datetime.fromtimestamp(payload["exp"], tz=UTC)
+    remaining = expires_at - datetime.now(UTC)
     assert timedelta(hours=1, minutes=50) < remaining <= timedelta(hours=2)
 
 
@@ -123,7 +124,7 @@ def test_invalid_or_expired_token_is_unauthorized(client: TestClient) -> None:
         {
             "sub": "1",
             "role": "admin",
-            "exp": datetime.now(timezone.utc) - timedelta(minutes=5),
+            "exp": datetime.now(UTC) - timedelta(minutes=5),
         },
         "test-only-jwt-secret",
         algorithm="HS256",
@@ -189,3 +190,61 @@ def test_login_rate_limit(client: TestClient) -> None:
 
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "Too many login attempts. Try again later."
+
+
+def test_missing_authorization_header_is_unauthorized(client: TestClient) -> None:
+    response = client.get(_ADMIN_URL)
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Could not validate credentials"
+
+
+def test_employee_can_open_staff_route(
+    client: TestClient, db_session: Session
+) -> None:
+    UserRepository(db_session).create(
+        User(
+            full_name="Employee A",
+            email="employee@example.com",
+            password_hash=hash_password(_PASSWORD),
+            role="employee",
+            is_active=True,
+        )
+    )
+    token = client.post(
+        _LOGIN_URL, json={"email": "employee@example.com", "password": _PASSWORD}
+    ).json()["access_token"]
+
+    staff_response = client.get(
+        _STAFF_URL, headers={"Authorization": f"Bearer {token}"}
+    )
+    admin_response = client.get(
+        _ADMIN_URL, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert staff_response.status_code == 200
+    assert staff_response.json() == {"role": "employee"}
+    assert admin_response.status_code == 403
+    assert admin_response.json()["detail"] == "Not enough permissions"
+
+
+def test_register_validation_errors(client: TestClient) -> None:
+    short_password = client.post(
+        _REGISTER_URL,
+        json={
+            "full_name": "Ada Lovelace",
+            "email": "short@example.com",
+            "password": "short",
+        },
+    )
+    blank_name = client.post(
+        _REGISTER_URL,
+        json={
+            "full_name": "   ",
+            "email": "blank@example.com",
+            "password": _PASSWORD,
+        },
+    )
+
+    assert short_password.status_code == 422
+    assert blank_name.status_code == 422

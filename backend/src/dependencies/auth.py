@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
@@ -13,13 +15,15 @@ from src.services.auth_service import AuthService
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_auth_service(session: Session = Depends(get_session)) -> AuthService:
+def get_auth_service(session: Annotated[Session, Depends(get_session)]) -> AuthService:
     return AuthService(UserRepository(session), login_rate_limiter, session)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    session: Session = Depends(get_session),
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)
+    ],
+    session: Annotated[Session, Depends(get_session)],
 ) -> User:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise _unauthorized()
@@ -39,7 +43,7 @@ def require_roles(*roles: str):
     if not roles:
         raise ValueError("require_roles needs at least one role")
 
-    def _require(current_user: User = Depends(get_current_user)) -> User:
+    def _require(current_user: Annotated[User, Depends(get_current_user)]) -> User:
         if current_user.role not in roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"

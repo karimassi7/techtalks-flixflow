@@ -41,6 +41,8 @@ def _configure_test_environment() -> None:
 
 _configure_test_environment()
 
+from typing import Annotated
+
 import pytest
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
@@ -63,7 +65,13 @@ def _mount_admin_probe() -> None:
 
     @probe.get("/admin-only")
     def admin_only(
-        current_user: User = Depends(require_roles("admin")),
+        current_user: Annotated[User, Depends(require_roles("admin"))],
+    ) -> dict[str, str]:
+        return {"role": current_user.role}
+
+    @probe.get("/staff-only")
+    def staff_only(
+        current_user: Annotated[User, Depends(require_roles("employee", "admin"))],
     ) -> dict[str, str]:
         return {"role": current_user.role}
 

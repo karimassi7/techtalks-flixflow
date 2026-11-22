@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.dependencies.auth import get_auth_service
@@ -25,7 +27,7 @@ _INVALID_CREDENTIALS = "Invalid email or password"
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
 )
 def register(
-    body: RegisterRequest, service: AuthService = Depends(get_auth_service)
+    body: RegisterRequest, service: Annotated[AuthService, Depends(get_auth_service)]
 ) -> UserResponse:
     try:
         user = service.register(
@@ -41,7 +43,7 @@ def register(
 
 @router.post("/login", response_model=TokenResponse)
 def login(
-    body: LoginRequest, service: AuthService = Depends(get_auth_service)
+    body: LoginRequest, service: Annotated[AuthService, Depends(get_auth_service)]
 ) -> TokenResponse:
     try:
         access_token = service.login(email=body.email, password=body.password)
