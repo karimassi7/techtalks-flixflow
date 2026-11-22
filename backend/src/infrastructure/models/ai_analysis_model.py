@@ -1,6 +1,16 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Identity, Integer, String, Text, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlmodel import Field, SQLModel
 
 
@@ -15,7 +25,9 @@ class AIAnalysis(SQLModel, table=True):
 
     id: int | None = Field(
         default=None,
-        sa_column=Column(Integer, Identity(always=True), primary_key=True, nullable=False),
+        sa_column=Column(
+            Integer, Identity(always=True), primary_key=True, nullable=False
+        ),
     )
     repair_request_id: int = Field(
         sa_column=Column(
@@ -25,7 +37,9 @@ class AIAnalysis(SQLModel, table=True):
             unique=True,
         )
     )
-    suggested_category: str | None = Field(default=None, sa_column=Column(String(100), nullable=True))
+    suggested_category: str | None = Field(
+        default=None, sa_column=Column(String(100), nullable=True)
+    )
     suggestion: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     analysis_status: str = Field(
         default="pending",
@@ -33,5 +47,9 @@ class AIAnalysis(SQLModel, table=True):
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
     )

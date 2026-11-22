@@ -1,7 +1,9 @@
 from sqlmodel import Session, select
 
 from src.infrastructure.models.user_model import User
-from src.infrastructure.repository_interfaces.user_repository_interface import UserRepositoryInterface
+from src.infrastructure.repository_interfaces.user_repository_interface import (
+    UserRepositoryInterface,
+)
 
 
 class UserRepository(UserRepositoryInterface):

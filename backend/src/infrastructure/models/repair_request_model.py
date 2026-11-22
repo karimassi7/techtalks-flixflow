@@ -1,15 +1,32 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Identity, Index, Integer, String, Text, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlmodel import Field, SQLModel
 
 
 class RepairRequest(SQLModel, table=True):
     __tablename__ = "repair_requests"
     __table_args__ = (
-        CheckConstraint("btrim(device_type) <> ''", name="repair_requests_device_type_check"),
-        CheckConstraint("btrim(device_brand) <> ''", name="repair_requests_device_brand_check"),
-        CheckConstraint("btrim(device_model) <> ''", name="repair_requests_device_model_check"),
+        CheckConstraint(
+            "btrim(device_type) <> ''", name="repair_requests_device_type_check"
+        ),
+        CheckConstraint(
+            "btrim(device_brand) <> ''", name="repair_requests_device_brand_check"
+        ),
+        CheckConstraint(
+            "btrim(device_model) <> ''", name="repair_requests_device_model_check"
+        ),
         CheckConstraint(
             "char_length(problem_description) BETWEEN 10 AND 1000",
             name="repair_requests_problem_description_check",
@@ -27,7 +44,9 @@ class RepairRequest(SQLModel, table=True):
 
     id: int | None = Field(
         default=None,
-        sa_column=Column(Integer, Identity(always=True), primary_key=True, nullable=False),
+        sa_column=Column(
+            Integer, Identity(always=True), primary_key=True, nullable=False
+        ),
     )
     reference_number: str | None = Field(
         default=None,
@@ -42,10 +61,14 @@ class RepairRequest(SQLModel, table=True):
         ),
     )
     customer_id: int = Field(
-        sa_column=Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+        sa_column=Column(
+            Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+        )
     )
     service_id: int = Field(
-        sa_column=Column(Integer, ForeignKey("services.id", ondelete="RESTRICT"), nullable=False)
+        sa_column=Column(
+            Integer, ForeignKey("services.id", ondelete="RESTRICT"), nullable=False
+        )
     )
     device_type: str = Field(sa_column=Column(String(50), nullable=False))
     device_brand: str = Field(sa_column=Column(String(100), nullable=False))
@@ -57,9 +80,17 @@ class RepairRequest(SQLModel, table=True):
     )
     status_updated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
     )

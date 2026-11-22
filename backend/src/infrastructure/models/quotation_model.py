@@ -1,7 +1,19 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Identity, Index, Integer, Numeric, String, Text, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    text,
+)
 from sqlmodel import Field, SQLModel
 
 
@@ -31,13 +43,21 @@ class Quotation(SQLModel, table=True):
 
     id: int | None = Field(
         default=None,
-        sa_column=Column(Integer, Identity(always=True), primary_key=True, nullable=False),
+        sa_column=Column(
+            Integer, Identity(always=True), primary_key=True, nullable=False
+        ),
     )
     repair_request_id: int = Field(
-        sa_column=Column(Integer, ForeignKey("repair_requests.id", ondelete="RESTRICT"), nullable=False)
+        sa_column=Column(
+            Integer,
+            ForeignKey("repair_requests.id", ondelete="RESTRICT"),
+            nullable=False,
+        )
     )
     issued_by_id: int = Field(
-        sa_column=Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+        sa_column=Column(
+            Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+        )
     )
     revision_no: int = Field(sa_column=Column(Integer, nullable=False))
     diagnosis: str = Field(sa_column=Column(Text, nullable=False))
@@ -49,10 +69,18 @@ class Quotation(SQLModel, table=True):
     )
     quotation_date: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
     )
     decided_by_id: int | None = Field(
         default=None,
-        sa_column=Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True),
+        sa_column=Column(
+            Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+        ),
     )
-    decided_at: datetime | None = Field(default=None, sa_column=Column(DateTime(timezone=True), nullable=True))
+    decided_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
