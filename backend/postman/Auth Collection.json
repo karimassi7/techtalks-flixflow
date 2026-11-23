@@ -1,0 +1,139 @@
+{
+  "info": {
+    "name": "FixFlow Auth",
+    "description": "Authentication endpoints for user registration and login.\n\nAfter a successful Login, the access_token is automatically saved to the {{access_token}} collection variable for use in authenticated requests.",
+    "schema": "https://schema.getpostman.com/schema/collection/v2.1.0.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Register",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Ada Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Register a new user. Returns 201 with user data, or 409 if the email is already taken."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "  pm.expect(pm.response.code).to.equal(201);",
+              "});",
+              "",
+              "pm.test('Response contains user fields', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('id');",
+              "  pm.expect(body).to.have.property('full_name');",
+              "  pm.expect(body).to.have.property('email');",
+              "  pm.expect(body).to.have.property('role');",
+              "  pm.expect(body).to.have.property('is_active');",
+              "  pm.expect(body).to.have.property('created_at');",
+              "  pm.expect(body).to.not.have.property('password_hash');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Authenticate a user. Returns 200 with access_token and token_type. The token is saved to {{access_token}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "pm.test('Response has access token', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.access_token).to.be.a('string').and.not.be.empty;",
+              "  pm.expect(body.token_type).to.equal('bearer');",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set('access_token', pm.response.json().access_token);",
+              "  console.log('access_token saved to collection variable');",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2,15 +2,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from src.dependencies.auth import get_auth_service
+from src.core.auth import get_auth_service
 from src.infrastructure.models.user_model import User
-from src.schemas.auth_schema import (
+from src.representation.schemas.auth_schema import (
     LoginRequest,
     RegisterRequest,
     TokenResponse,
     UserResponse,
 )
-from src.services.auth_service import (
+from src.application.services.auth_service import (
     AuthService,
     DuplicateEmailError,
     InactiveUserError,

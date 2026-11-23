@@ -52,7 +52,7 @@ from starlette.testclient import TestClient
 
 from src.core.database import engine
 from src.core.rate_limit import login_rate_limiter
-from src.dependencies.auth import require_roles
+from src.core.auth import require_roles
 from src.infrastructure.models.user_model import User
 from src.main import app
 

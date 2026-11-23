@@ -1,6 +1,9 @@
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
+from src.application.service_interfaces.auth_service_interface import (
+    AuthServiceInterface,
+)
 from src.core.rate_limit import LoginRateLimiter
 from src.core.security import create_access_token, hash_password, verify_password
 from src.infrastructure.models.user_model import User
@@ -27,7 +30,7 @@ class RateLimitExceededError(Exception):
     pass
 
 
-class AuthService:
+class AuthService(AuthServiceInterface):
     def __init__(
         self,
         users: UserRepositoryInterface,
