@@ -1,0 +1,455 @@
+{
+  "info": {
+    "name": "FixFlow Management Catalogue",
+    "description": "Service catalogue endpoints for FixFlow: public browsing and admin create/edit/deactivate.\n\nRun 'Login Admin' first (an admin account must already exist). The access token is saved to {{admin_token}} and the created service id to {{service_id}}.",
+    "schema": "https://schema.getpostman.com/schema/collection/v2.1.0.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "service_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Login Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Log in with an existing admin account and save the token to {{admin_token}}. Seed an admin account first (public registration only creates customers)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set('admin_token', pm.response.json().access_token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List Active Services (Public)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services"
+          ]
+        },
+        "description": "Public catalogue. Returns only services where is_active = true. No authentication required."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "pm.test('Response is an array of active services', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.be.an('array');",
+              "  body.forEach(function (service) {",
+              "    pm.expect(service.is_active).to.equal(true);",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Service (Admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Smartphone Screen Replacement\",\n  \"category\": \"Smartphones\",\n  \"description\": \"Front glass and digitizer replacement\",\n  \"price_type\": \"fixed\",\n  \"price\": 45.00\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services"
+          ]
+        },
+        "description": "Admin-only. price_type must be fixed, starting, or requires_diagnosis. price is required for fixed/starting and must be omitted for requires_diagnosis. Returns 201 and saves the new id to {{service_id}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "  pm.expect(pm.response.code).to.equal(201);",
+              "});",
+              "",
+              "pm.test('Service fields are returned', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('id');",
+              "  pm.expect(body.name).to.equal('Smartphone Screen Replacement');",
+              "  pm.expect(body.price_type).to.equal('fixed');",
+              "  pm.expect(body.price).to.equal(45);",
+              "  pm.expect(body.is_active).to.equal(true);",
+              "});",
+              "",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('service_id', pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Service - Requires Diagnosis",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Full Device Diagnosis\",\n  \"category\": \"Other Electronics\",\n  \"description\": \"Diagnosis only; final price depends on inspection\",\n  \"price_type\": \"requires_diagnosis\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services"
+          ]
+        },
+        "description": "Example of a service with no fixed price. Sending a price here returns 422."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "  pm.expect(pm.response.code).to.equal(201);",
+              "});",
+              "",
+              "pm.test('Price is empty', function () {",
+              "  pm.expect(pm.response.json().price).to.equal(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update Service (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Smartphone Screen Replacement (OLED)\",\n  \"price\": 59.99\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services/{{service_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services",
+            "{{service_id}}"
+          ]
+        },
+        "description": "Admin-only partial update. Any subset of name, category, description, price_type, price, and is_active may be sent. Pricing rules are validated against the resulting values."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "pm.test('Updated fields are returned', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.name).to.equal('Smartphone Screen Replacement (OLED)');",
+              "  pm.expect(body.price).to.equal(59.99);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate Service (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"is_active\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services/{{service_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services",
+            "{{service_id}}"
+          ]
+        },
+        "description": "Deactivated services are hidden from the public catalogue but are not deleted. Re-run 'List Active Services (Public)' to confirm."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "pm.test('Service is inactive', function () {",
+              "  pm.expect(pm.response.json().is_active).to.equal(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Service without Token (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Unauthorized Service\",\n  \"category\": \"Other Electronics\",\n  \"price_type\": \"requires_diagnosis\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services"
+          ]
+        },
+        "description": "Negative check: catalogue writes require an authenticated admin."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 401', function () {",
+              "  pm.expect(pm.response.code).to.equal(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update Missing Service (404)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Missing Service\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services/999999",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services",
+            "999999"
+          ]
+        },
+        "description": "Negative check: editing a service that does not exist returns 404."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "  pm.expect(pm.response.code).to.equal(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -50,11 +50,11 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlmodel import Session
 from starlette.testclient import TestClient
 
+from main import app
+from src.core.auth import require_roles
 from src.core.database import engine
 from src.core.rate_limit import login_rate_limiter
-from src.core.auth import require_roles
 from src.infrastructure.models.user_model import User
-from src.main import app
 
 
 def _mount_admin_probe() -> None:

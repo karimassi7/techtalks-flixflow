@@ -1,11 +1,15 @@
 from fastapi import FastAPI
 
 from src.representation.controllers.auth_controller import router as auth_router
+from src.representation.controllers.catalogue_controller import (
+    router as catalogue_router,
+)
 
 
 def create_app() -> FastAPI:
     application = FastAPI(title="FixFlow")
     application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(catalogue_router, prefix="/api/v1")
     return application
 
 
