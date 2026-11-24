@@ -1,0 +1,21 @@
+$kind: http-request
+description: "Negative check: editing a service that does not exist returns 404."
+url: "{{base_url}}/api/v1/services/999999"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{admin_token}}
+body:
+  type: json
+  content: |-
+    {
+      "name": "Missing Service"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 404', function () {
+        pm.expect(pm.response.code).to.equal(404);
+      });
+    language: text/javascript
+order: 8000

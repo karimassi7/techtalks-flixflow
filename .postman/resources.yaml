@@ -1,0 +1,8 @@
+# Use this workspace to collaborate
+workspace:
+  id: 4059ae70-ff8d-4412-876d-41cfa8f74b28
+
+localResources:
+  collections:
+    - ../backend/postman/FixFlow Auth
+    - ../backend/postman/FixFlow Management Catalogue

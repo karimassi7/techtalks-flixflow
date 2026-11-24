@@ -1,0 +1,25 @@
+$kind: http-request
+description: Deactivated services are hidden from the public catalogue but are not deleted. Re-run 'List Active Services (Public)' to confirm.
+url: "{{base_url}}/api/v1/services/{{service_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{admin_token}}
+body:
+  type: json
+  content: |-
+    {
+      "is_active": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+        pm.expect(pm.response.code).to.equal(200);
+      });
+
+      pm.test('Service is inactive', function () {
+        pm.expect(pm.response.json().is_active).to.equal(false);
+      });
+    language: text/javascript
+order: 6000

@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Authentication endpoints for user registration and login.
+
+  After a successful Login, the access_token is automatically saved to the {{access_token}} collection variable for use in authenticated requests.
+variables:
+  base_url: http://localhost:8000
+  access_token: ""

@@ -1,0 +1,33 @@
+$kind: http-request
+description: Register a new user. Returns 201 with user data, or 409 if the email is already taken.
+url: "{{base_url}}/api/v1/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "full_name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "password": "password123"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 201', function () {
+        pm.expect(pm.response.code).to.equal(201);
+      });
+
+      pm.test('Response contains user fields', function () {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property('id');
+        pm.expect(body).to.have.property('full_name');
+        pm.expect(body).to.have.property('email');
+        pm.expect(body).to.have.property('role');
+        pm.expect(body).to.have.property('is_active');
+        pm.expect(body).to.have.property('created_at');
+        pm.expect(body).to.not.have.property('password_hash');
+      });
+    language: text/javascript
+order: 1000

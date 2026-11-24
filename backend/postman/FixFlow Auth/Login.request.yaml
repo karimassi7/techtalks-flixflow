@@ -1,0 +1,32 @@
+$kind: http-request
+description: Authenticate a user. Returns 200 with access_token and token_type. The token is saved to {{access_token}}.
+url: "{{base_url}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ada@example.com",
+      "password": "password123"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+        pm.expect(pm.response.code).to.equal(200);
+      });
+
+      pm.test('Response has access token', function () {
+        const body = pm.response.json();
+        pm.expect(body.access_token).to.be.a('string').and.not.be.empty;
+        pm.expect(body.token_type).to.equal('bearer');
+      });
+
+      if (pm.response.code === 200) {
+        pm.collectionVariables.set('access_token', pm.response.json().access_token);
+        console.log('access_token saved to collection variable');
+      }
+    language: text/javascript
+order: 2000

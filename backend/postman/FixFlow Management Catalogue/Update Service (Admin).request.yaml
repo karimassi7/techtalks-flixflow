@@ -1,0 +1,28 @@
+$kind: http-request
+description: Admin-only partial update. Any subset of name, category, description, price_type, price, and is_active may be sent. Pricing rules are validated against the resulting values.
+url: "{{base_url}}/api/v1/services/{{service_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{admin_token}}
+body:
+  type: json
+  content: |-
+    {
+      "name": "Smartphone Screen Replacement (OLED)",
+      "price": 59.99
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+        pm.expect(pm.response.code).to.equal(200);
+      });
+
+      pm.test('Updated fields are returned', function () {
+        const body = pm.response.json();
+        pm.expect(body.name).to.equal('Smartphone Screen Replacement (OLED)');
+        pm.expect(body.price).to.equal(59.99);
+      });
+    language: text/javascript
+order: 5000

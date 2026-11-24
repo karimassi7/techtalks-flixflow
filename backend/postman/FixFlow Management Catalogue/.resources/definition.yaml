@@ -1,0 +1,9 @@
+$kind: collection
+description: |-
+  Service catalogue endpoints for FixFlow: public browsing and admin create/edit/deactivate.
+
+  Run 'Login Admin' first (an admin account must already exist). The access token is saved to {{admin_token}} and the created service id to {{service_id}}.
+variables:
+  base_url: http://localhost:8000
+  admin_token: ""
+  service_id: ""
