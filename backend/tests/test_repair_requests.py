@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 
 import pytest
@@ -26,19 +27,42 @@ from src.representation.controllers.repair_request_controller import (
 
 _REQUESTS_URL = "/api/v1/repair-requests"
 _PASSWORD = "password123"
-_SUGGESTION = "Check the screen connector and display cable before replacing the panel."
+_SUGGESTION_PAYLOAD = {
+    "problem_analysis": (
+        "The screen may be damaged or there may be a display connection issue."
+    ),
+    "possible_causes": ["Damaged display", "Loose display connector"],
+    "suggested_solution": (
+        "Inspect the display and its connections; replacement may be necessary."
+    ),
+    "estimated_repair_time": {"minimum": 1, "maximum": 2, "unit": "hours"},
+    "estimated_cost": {
+        "minimum": 40,
+        "maximum": 60,
+        "currency": "USD",
+        "is_approximate": True,
+    },
+    "confidence_level": "medium",
+    "additional_information_needed": ["Whether the device was dropped"],
+    "disclaimer": (
+        "This is a preliminary AI assessment. Actual repair requirements, cost, "
+        "and duration may differ after inspection."
+    ),
+}
+_SUGGESTION_JSON = json.dumps(_SUGGESTION_PAYLOAD)
 
 
 class FakeAIProvider(AIProviderInterface):
-    def __init__(self) -> None:
+    def __init__(self, response: str = _SUGGESTION_JSON) -> None:
         self.prompts: list[str] = []
+        self.response = response
         self.should_fail = False
 
     def analyze(self, prompt: str) -> str:
         self.prompts.append(prompt)
         if self.should_fail:
             raise AIProviderError("simulated provider failure")
-        return _SUGGESTION
+        return self.response
 
 
 @pytest.fixture
@@ -150,14 +174,15 @@ def test_submit_request_creates_analysis_from_service_info(
     analysis = AIAnalysisRepository(db_session).get_by_request_id(body["id"])
     assert analysis is not None
     assert analysis.analysis_status == "completed"
-    assert analysis.suggestion == _SUGGESTION
+    assert json.loads(analysis.suggestion or "{}") == _SUGGESTION_PAYLOAD
 
     assert len(fake_provider.prompts) == 1
     prompt = fake_provider.prompts[0]
-    assert service.name in prompt
-    assert service.category in prompt
-    assert "Galaxy S23" in prompt
+    assert f"Service name: {service.name}" in prompt
+    assert f"Service category: {service.category}" in prompt
+    assert "Model: Galaxy S23" in prompt
     assert "touch input stopped working" in prompt
+    assert "Device images: none provided" in prompt
 
 
 def test_ai_failure_keeps_request_and_marks_analysis_failed(
@@ -175,6 +200,23 @@ def test_ai_failure_keeps_request_and_marks_analysis_failed(
     created = RepairRequestRepository(db_session).get_by_id(response.json()["id"])
     assert created is not None
     analysis = AIAnalysisRepository(db_session).get_by_request_id(created.id)  # type: ignore[arg-type]
+    assert analysis is not None
+    assert analysis.analysis_status == "failed"
+    assert analysis.suggestion is None
+
+
+def test_invalid_ai_json_marks_analysis_failed(
+    client: TestClient, db_session: Session, fake_provider: FakeAIProvider
+) -> None:
+    fake_provider.response = "not valid JSON"
+    service = _create_service(db_session)
+    assert service.id is not None
+    headers = _customer_headers(client, "invalid-ai@example.com")
+
+    response = client.post(_REQUESTS_URL, json=_payload(service.id), headers=headers)
+
+    assert response.status_code == 201
+    analysis = AIAnalysisRepository(db_session).get_by_request_id(response.json()["id"])
     assert analysis is not None
     assert analysis.analysis_status == "failed"
     assert analysis.suggestion is None
@@ -243,7 +285,7 @@ def test_submit_validates_device_information(
     assert db_session.exec(select(RepairRequest)).all() == []
 
 
-def test_request_detail_respects_ownership_but_staff_can_view(
+def test_request_detail_is_customer_only_and_respects_ownership(
     client: TestClient, db_session: Session
 ) -> None:
     service = _create_service(db_session)
@@ -271,10 +313,13 @@ def test_request_detail_respects_ownership_but_staff_can_view(
 
     assert other.status_code == 404
     assert other.json() == {"detail": "Not found"}
-    for response in (owner, admin, employee):
-        assert response.status_code == 200
-        body = response.json()
-        assert body["id"] == request_id
-        assert body["device_brand"] == "Samsung"
-        assert body["ai_analysis"]["analysis_status"] == "completed"
-        assert body["ai_analysis"]["suggestion"] == _SUGGESTION
+    for response in (admin, employee):
+        assert response.status_code == 403
+        assert response.json() == {"detail": "Not enough permissions"}
+
+    assert owner.status_code == 200
+    body = owner.json()
+    assert body["id"] == request_id
+    assert body["device_brand"] == "Samsung"
+    assert body["ai_analysis"]["analysis_status"] == "completed"
+    assert body["ai_analysis"]["suggestion"] == _SUGGESTION_PAYLOAD

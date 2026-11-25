@@ -2,8 +2,10 @@ from collections.abc import Callable
 from typing import Annotated, cast
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from pydantic import ValidationError
 from sqlmodel import Session
 
+from src.application.dtos.ai_analysis_result import AIAnalysisResult
 from src.application.service_interfaces.ai_provider_interface import AIProviderInterface
 from src.application.service_interfaces.repair_request_service_interface import (
     InactiveServiceError,
@@ -12,10 +14,10 @@ from src.application.service_interfaces.repair_request_service_interface import 
     ServiceNotFoundError,
 )
 from src.application.services.repair_request_service import RepairRequestService
-from src.core.auth import get_current_user, require_roles
+from src.core.auth import require_roles
 from src.core.config import get_settings
 from src.core.database import get_session, make_session
-from src.infrastructure.ai.openai_compatible_provider import OpenAICompatibleProvider
+from src.infrastructure.ai.groq_provider import GroqProvider
 from src.infrastructure.models.ai_analysis_model import AIAnalysis
 from src.infrastructure.models.repair_request_model import RepairRequest
 from src.infrastructure.models.user_model import User
@@ -36,11 +38,12 @@ router = APIRouter(prefix="/repair-requests", tags=["repair-requests"])
 
 def get_ai_provider() -> AIProviderInterface:
     settings = get_settings()
-    return OpenAICompatibleProvider(
+    return GroqProvider(
         api_url=settings.ai_api_url,
         api_key=settings.ai_api_key,
         model=settings.ai_model,
         timeout_seconds=settings.ai_timeout_seconds,
+        currency=settings.ai_currency,
     )
 
 
@@ -98,7 +101,7 @@ def submit_request(
 @router.get("/{request_id}", response_model=RepairRequestDetailResponse)
 def get_request_detail(
     request_id: int,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_roles("customer"))],
     service: Annotated[
         RepairRequestServiceInterface, Depends(get_repair_request_service)
     ],
@@ -114,16 +117,23 @@ def get_request_detail(
         device_brand=request.device_brand,
         device_model=request.device_model,
         problem_description=request.problem_description,
-        ai_analysis=(
-            AIAnalysisResponse(
-                analysis_status=analysis.analysis_status,
-                suggestion=analysis.suggestion,
-            )
-            if analysis is not None
-            else None
-        ),
+        ai_analysis=_ai_analysis_response(analysis),
     )
     return RepairRequestDetailResponse(**base)
+
+
+def _ai_analysis_response(analysis: AIAnalysis | None) -> AIAnalysisResponse | None:
+    if analysis is None:
+        return None
+    suggestion: AIAnalysisResult | None = None
+    if analysis.suggestion:
+        try:
+            suggestion = AIAnalysisResult.model_validate_json(analysis.suggestion)
+        except ValidationError:
+            suggestion = None
+    return AIAnalysisResponse(
+        analysis_status=analysis.analysis_status, suggestion=suggestion
+    )
 
 
 def _request_response(

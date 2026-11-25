@@ -4,6 +4,7 @@ from typing import cast
 
 from sqlmodel import Session
 
+from src.application.dtos.ai_analysis_result import AIAnalysisResult
 from src.application.dtos.repair_request_dtos import SubmittedRequest
 from src.application.service_interfaces.ai_provider_interface import AIProviderInterface
 from src.application.service_interfaces.repair_request_service_interface import (
@@ -110,31 +111,42 @@ class RepairRequestService(RepairRequestServiceInterface):
             service = ServiceRepository(session).get_by_id(request.service_id)
             prompt = self._build_prompt(service, request)
             try:
-                suggestion = self._ai_provider.analyze(prompt)
+                raw_suggestion = self._ai_provider.analyze(prompt)
+                result = AIAnalysisResult.model_validate_json(raw_suggestion)
             except Exception:
                 logger.exception("AI analysis failed for repair request %s", request.id)
                 analysis.analysis_status = "failed"
                 analysis.suggestion = None
             else:
                 analysis.analysis_status = "completed"
-                analysis.suggestion = suggestion
+                analysis.suggestion = result.model_dump_json()
             analyses.update(analysis)
 
     @staticmethod
     def _build_prompt(service: Service | None, request: RepairRequest) -> str:
         if service is None:
-            service_info = "Service: unknown"
+            service_details = (
+                "Service category: not provided\n"
+                "Service name: not provided\n"
+                "Service description: not provided\n"
+                "Service price type: not provided\n"
+                "Service listed price: not provided"
+            )
         else:
-            price = service.price if service.price is not None else "not set"
-            service_info = (
-                f"Service: {service.name} ({service.category}); "
-                f"description: {service.description or 'none'}; "
-                f"price type: {service.price_type}; listed price: {price}"
+            price = service.price if service.price is not None else "not provided"
+            service_details = (
+                f"Service category: {service.category}\n"
+                f"Service name: {service.name}\n"
+                f"Service description: {service.description or 'not provided'}\n"
+                f"Service price type: {service.price_type}\n"
+                f"Service listed price: {price}"
             )
         return (
-            f"{service_info}\n"
-            f"Device: {request.device_type}, {request.device_brand} "
-            f"{request.device_model}\n"
-            f"Customer-reported problem: {request.problem_description}\n"
-            "Provide one short advisory suggestion for the technician."
+            f"{service_details}\n"
+            f"Device type: {request.device_type}\n"
+            f"Brand: {request.device_brand}\n"
+            f"Model: {request.device_model}\n"
+            f"Problem description: {request.problem_description}\n"
+            "Device images: none provided\n"
+            "Repair-duration reference data: none provided"
         )

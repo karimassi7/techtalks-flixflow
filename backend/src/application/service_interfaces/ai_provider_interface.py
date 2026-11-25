@@ -2,13 +2,13 @@ from abc import ABC, abstractmethod
 
 
 class AIProviderError(Exception):
-    """Raised when an AI provider cannot produce a suggestion."""
+    """Raised when an AI provider cannot produce an assessment."""
 
 
 class AIProviderInterface(ABC):
-    """Contract for an advisory AI problem-analysis provider."""
+    """Contract for a customer-facing AI problem-analysis provider."""
 
     @abstractmethod
     def analyze(self, prompt: str) -> str:
-        """Return a short advisory suggestion for the given prompt."""
+        """Return a JSON assessment matching the FixFlow AI response schema."""
         raise NotImplementedError

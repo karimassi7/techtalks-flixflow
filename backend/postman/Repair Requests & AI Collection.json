@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "FixFlow Repair Requests & AI Analysis",
-    "description": "Customer repair-request submission with advisory AI analysis, and owner/staff detail viewing.\n\nAn admin account and a configured AI provider (AI_API_URL, AI_API_KEY) are needed for the full flow. Without a configured provider the request is still created, but analysis_status becomes 'failed'. Run 'Login Admin' and 'Create Service' once, then 'Register Customer', 'Login Customer' and 'Submit Repair Request'.",
+    "description": "Customer repair-request submission with customer-facing advisory AI analysis.\n\nAn admin account is needed only to seed a service. AI runs through the Groq OpenAI-compatible API configured with AI_API_KEY, AI_API_URL, AI_MODEL, AI_TIMEOUT_SECONDS and AI_CURRENCY. If Groq is unavailable the request is still created, but analysis_status becomes 'failed'. Run 'Login Admin' and 'Create Service' once, then 'Register Customer', 'Login Customer' and 'Submit Repair Request'.",
     "schema": "https://schema.getpostman.com/schema/collection/v2.1.0.json"
   },
   "variable": [
@@ -326,7 +326,7 @@
             "{{request_id}}"
           ]
         },
-        "description": "Owners see their device details and the AI analysis. analysis_status is 'completed' with a suggestion, or 'failed' if the provider was unavailable or unconfigured."
+        "description": "Only the customer who submitted the request can view it. When analysis_status is 'completed', suggestion is a structured customer-facing assessment; it is null when the AI call fails."
       },
       "event": [
         {
@@ -338,49 +338,17 @@
               "  pm.expect(pm.response.code).to.equal(200);",
               "});",
               "",
-              "pm.test('AI analysis is included', function () {",
+              "pm.test('Structured AI analysis is included', function () {",
               "  const body = pm.response.json();",
               "  pm.expect(body).to.have.property('ai_analysis');",
               "  pm.expect(body.ai_analysis.analysis_status).to.be.oneOf(['pending', 'completed', 'failed']);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "View Request Detail (Admin)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{admin_token}}",
-            "type": "text"
-          }
-        ],
-        "url": {
-          "raw": "{{base_url}}/api/v1/repair-requests/{{request_id}}",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "v1",
-            "repair-requests",
-            "{{request_id}}"
-          ]
-        },
-        "description": "Admins and employees can view any request, including its AI suggestion."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status code is 200', function () {",
-              "  pm.expect(pm.response.code).to.equal(200);",
+              "  if (body.ai_analysis.analysis_status === 'completed') {",
+              "    pm.expect(body.ai_analysis.suggestion).to.have.property('problem_analysis');",
+              "    pm.expect(body.ai_analysis.suggestion).to.have.property('suggested_solution');",
+              "    pm.expect(body.ai_analysis.suggestion.estimated_cost.currency).to.equal('USD');",
+              "  } else {",
+              "    pm.expect(body.ai_analysis.suggestion).to.equal(null);",
+              "  }",
               "});"
             ]
           }

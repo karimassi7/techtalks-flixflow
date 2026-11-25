@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from src.application.dtos.ai_analysis_result import AIAnalysisResult
+
 
 def _strip(value: object) -> object:
     return value.strip() if isinstance(value, str) else value
@@ -30,7 +32,7 @@ class RepairRequestCreateRequest(BaseModel):
 
 class AIAnalysisResponse(BaseModel):
     analysis_status: str
-    suggestion: str | None
+    suggestion: AIAnalysisResult | None
 
 
 class RepairRequestResponse(BaseModel):
