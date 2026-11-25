@@ -1,0 +1,438 @@
+{
+  "info": {
+    "name": "FixFlow Repair Requests & AI Analysis",
+    "description": "Customer repair-request submission with advisory AI analysis, and owner/staff detail viewing.\n\nAn admin account and a configured AI provider (AI_API_URL, AI_API_KEY) are needed for the full flow. Without a configured provider the request is still created, but analysis_status becomes 'failed'. Run 'Login Admin' and 'Create Service' once, then 'Register Customer', 'Login Customer' and 'Submit Repair Request'.",
+    "schema": "https://schema.getpostman.com/schema/collection/v2.1.0.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customer_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "service_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "request_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Login Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Log in with an existing admin account and save the token to {{admin_token}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set('admin_token', pm.response.json().access_token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Service (Admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Smartphone Screen Replacement\",\n  \"category\": \"Smartphones\",\n  \"description\": \"Front glass and digitizer replacement\",\n  \"price_type\": \"starting\",\n  \"price\": 40.00\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/services",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "services"
+          ]
+        },
+        "description": "Seed an active service for the request. Saves the id to {{service_id}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "  pm.expect(pm.response.code).to.equal(201);",
+              "});",
+              "",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('service_id', pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register Customer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Ada Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/register",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Public registration always creates a customer role. Returns 409 if the email already exists."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201 or 409', function () {",
+              "  pm.expect([201, 409]).to.include(pm.response.code);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login Customer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"password123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Only a customer token can submit repair requests. Saves the token to {{customer_token}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set('customer_token', pm.response.json().access_token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Submit Repair Request (Customer)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer_token}}",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"service_id\": {{service_id}},\n  \"device_type\": \"Smartphone\",\n  \"device_brand\": \"Samsung\",\n  \"device_model\": \"Galaxy S23\",\n  \"problem_description\": \"The screen is cracked and the touch screen stopped responding after a drop.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/repair-requests",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "repair-requests"
+          ]
+        },
+        "description": "Creates the request with status 'received' and ai_analysis_status 'pending'. The AI call runs in the background, so it never blocks this response. Returns 404 for a missing service, 409 for an inactive one. Saves the id to {{request_id}}."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "  pm.expect(pm.response.code).to.equal(201);",
+              "});",
+              "",
+              "pm.test('Request fields are returned', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.reference_number).to.match(/^FX-\\d{4}-\\d{4}$/);",
+              "  pm.expect(body.current_status).to.equal('received');",
+              "  pm.expect(body.ai_analysis_status).to.equal('pending');",
+              "});",
+              "",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('request_id', pm.response.json().id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "View Request Detail (Owner)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/repair-requests/{{request_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "repair-requests",
+            "{{request_id}}"
+          ]
+        },
+        "description": "Owners see their device details and the AI analysis. analysis_status is 'completed' with a suggestion, or 'failed' if the provider was unavailable or unconfigured."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});",
+              "",
+              "pm.test('AI analysis is included', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('ai_analysis');",
+              "  pm.expect(body.ai_analysis.analysis_status).to.be.oneOf(['pending', 'completed', 'failed']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "View Request Detail (Admin)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/repair-requests/{{request_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "repair-requests",
+            "{{request_id}}"
+          ]
+        },
+        "description": "Admins and employees can view any request, including its AI suggestion."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Submit Without Token (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"service_id\": {{service_id}},\n  \"device_type\": \"Laptop\",\n  \"device_brand\": \"Lenovo\",\n  \"device_model\": \"ThinkPad X1\",\n  \"problem_description\": \"The laptop will not power on after a battery replacement.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/repair-requests",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "repair-requests"
+          ]
+        },
+        "description": "Negative check: submitting requires an authenticated customer."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 401', function () {",
+              "  pm.expect(pm.response.code).to.equal(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

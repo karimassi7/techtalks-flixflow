@@ -1,0 +1,139 @@
+from collections.abc import Callable
+from typing import Annotated, cast
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlmodel import Session
+
+from src.application.service_interfaces.ai_provider_interface import AIProviderInterface
+from src.application.service_interfaces.repair_request_service_interface import (
+    InactiveServiceError,
+    RepairRequestServiceInterface,
+    RequestNotFoundError,
+    ServiceNotFoundError,
+)
+from src.application.services.repair_request_service import RepairRequestService
+from src.core.auth import get_current_user, require_roles
+from src.core.config import get_settings
+from src.core.database import get_session, make_session
+from src.infrastructure.ai.openai_compatible_provider import OpenAICompatibleProvider
+from src.infrastructure.models.ai_analysis_model import AIAnalysis
+from src.infrastructure.models.repair_request_model import RepairRequest
+from src.infrastructure.models.user_model import User
+from src.infrastructure.repositories.ai_analysis_repository import AIAnalysisRepository
+from src.infrastructure.repositories.repair_request_repository import (
+    RepairRequestRepository,
+)
+from src.infrastructure.repositories.service_repository import ServiceRepository
+from src.representation.schemas.repair_request_schema import (
+    AIAnalysisResponse,
+    RepairRequestCreateRequest,
+    RepairRequestDetailResponse,
+    RepairRequestResponse,
+)
+
+router = APIRouter(prefix="/repair-requests", tags=["repair-requests"])
+
+
+def get_ai_provider() -> AIProviderInterface:
+    settings = get_settings()
+    return OpenAICompatibleProvider(
+        api_url=settings.ai_api_url,
+        api_key=settings.ai_api_key,
+        model=settings.ai_model,
+        timeout_seconds=settings.ai_timeout_seconds,
+    )
+
+
+def get_session_factory() -> Callable[[], Session]:
+    return make_session
+
+
+def get_repair_request_service(
+    session: Annotated[Session, Depends(get_session)],
+    session_factory: Annotated[Callable[[], Session], Depends(get_session_factory)],
+    ai_provider: Annotated[AIProviderInterface, Depends(get_ai_provider)],
+) -> RepairRequestService:
+    return RepairRequestService(
+        RepairRequestRepository(session),
+        AIAnalysisRepository(session),
+        ServiceRepository(session),
+        ai_provider,
+        session_factory,
+    )
+
+
+@router.post(
+    "", response_model=RepairRequestResponse, status_code=status.HTTP_201_CREATED
+)
+def submit_request(
+    body: RepairRequestCreateRequest,
+    background_tasks: BackgroundTasks,
+    current_user: Annotated[User, Depends(require_roles("customer"))],
+    service: Annotated[
+        RepairRequestServiceInterface, Depends(get_repair_request_service)
+    ],
+) -> RepairRequestResponse:
+    try:
+        submitted = service.submit_request(
+            customer_id=cast(int, current_user.id),
+            service_id=body.service_id,
+            device_type=body.device_type,
+            device_brand=body.device_brand,
+            device_model=body.device_model,
+            problem_description=body.problem_description,
+        )
+    except ServiceNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service not found"
+        ) from None
+    except InactiveServiceError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Service is inactive"
+        ) from None
+
+    background_tasks.add_task(service.run_ai_analysis, cast(int, submitted.analysis.id))
+    return _request_response(submitted.request, submitted.analysis)
+
+
+@router.get("/{request_id}", response_model=RepairRequestDetailResponse)
+def get_request_detail(
+    request_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[
+        RepairRequestServiceInterface, Depends(get_repair_request_service)
+    ],
+) -> RepairRequestDetailResponse:
+    try:
+        request, analysis = service.get_request_detail(request_id, current_user)
+    except RequestNotFoundError:
+        raise HTTPException(status_code=404, detail="Not found") from None
+
+    base = _request_response(request, analysis).model_dump()
+    base.update(
+        device_type=request.device_type,
+        device_brand=request.device_brand,
+        device_model=request.device_model,
+        problem_description=request.problem_description,
+        ai_analysis=(
+            AIAnalysisResponse(
+                analysis_status=analysis.analysis_status,
+                suggestion=analysis.suggestion,
+            )
+            if analysis is not None
+            else None
+        ),
+    )
+    return RepairRequestDetailResponse(**base)
+
+
+def _request_response(
+    request: RepairRequest, analysis: AIAnalysis
+) -> RepairRequestResponse:
+    return RepairRequestResponse(
+        id=cast(int, request.id),
+        reference_number=cast(str, request.reference_number),
+        service_id=request.service_id,
+        current_status=request.current_status,
+        created_at=request.created_at,
+        ai_analysis_status=analysis.analysis_status,
+    )
