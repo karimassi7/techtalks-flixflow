@@ -11,12 +11,14 @@ from src.representation.controllers.quotation_controller import (
 from src.representation.controllers.repair_request_controller import (
     router as repair_request_router,
 )
+from src.representation.controllers.status_controller import router as status_router
 
 
 def create_app() -> FastAPI:
     application = FastAPI(title="FixFlow")
     application.include_router(auth_router, prefix="/api/v1")
     application.include_router(catalogue_router, prefix="/api/v1")
+    application.include_router(status_router, prefix="/api/v1")
     application.include_router(repair_request_router, prefix="/api/v1")
     application.include_router(quotation_router, prefix="/api/v1")
     application.include_router(admin_router, prefix="/api/v1")

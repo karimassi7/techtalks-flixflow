@@ -12,6 +12,10 @@ class RepairRequestRepositoryInterface(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def get_by_reference_number(self, reference_number: str) -> RepairRequest | None:
+        raise NotImplementedError
+
+    @abstractmethod
     def create(self, repair_request: RepairRequest) -> RepairRequest:
         raise NotImplementedError
 

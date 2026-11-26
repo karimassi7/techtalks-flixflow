@@ -18,6 +18,12 @@ class RepairRequestRepository(RepairRequestRepositoryInterface):
     def get_by_id(self, request_id: int) -> RepairRequest | None:
         return self._session.get(RepairRequest, request_id)
 
+    def get_by_reference_number(self, reference_number: str) -> RepairRequest | None:
+        statement = select(RepairRequest).where(
+            RepairRequest.reference_number == reference_number
+        )
+        return self._session.exec(statement).first()
+
     def create(self, repair_request: RepairRequest) -> RepairRequest:
         self._session.add(repair_request)
         self._session.commit()

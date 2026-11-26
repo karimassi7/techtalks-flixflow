@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     CheckConstraint,
@@ -30,12 +30,6 @@ class RepairRequest(SQLModel, table=True):
         CheckConstraint(
             "char_length(problem_description) BETWEEN 10 AND 1000",
             name="repair_requests_problem_description_check",
-        ),
-        CheckConstraint(
-            "current_status IN ('received', 'diagnosis', 'awaiting_quote_approval', "
-            "'quotation_approved', 'quotation_rejected', 'repairing', 'testing', "
-            "'ready_for_pickup', 'delivered')",
-            name="repair_requests_current_status_check",
         ),
         Index("idx_repair_requests_customer", "customer_id"),
         Index("idx_repair_requests_service", "service_id"),
@@ -76,10 +70,12 @@ class RepairRequest(SQLModel, table=True):
     problem_description: str = Field(sa_column=Column(Text, nullable=False))
     current_status: str = Field(
         default="received",
-        sa_column=Column(String(30), nullable=False, server_default=text("'received'")),
+        sa_column=Column(
+            String(100), nullable=False, server_default=text("'received'")
+        ),
     )
     status_updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         sa_column=Column(
             DateTime(timezone=True),
             nullable=False,
@@ -87,7 +83,7 @@ class RepairRequest(SQLModel, table=True):
         ),
     )
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         sa_column=Column(
             DateTime(timezone=True),
             nullable=False,
