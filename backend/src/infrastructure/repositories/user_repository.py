@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from src.infrastructure.models.user_model import User
@@ -19,6 +20,22 @@ class UserRepository(UserRepositoryInterface):
 
     def list_all(self) -> list[User]:
         return list(self._session.exec(select(User)).all())
+
+    def list_customers(self, page: int, page_size: int) -> tuple[list[User], int]:
+        filters = (User.role == "customer",)
+        total = int(
+            self._session.exec(
+                select(func.count()).select_from(User).where(*filters)
+            ).one()
+        )
+        statement = (
+            select(User)
+            .where(*filters)
+            .order_by(User.created_at.desc(), User.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(self._session.exec(statement).all()), total
 
     def create(self, user: User) -> User:
         self._session.add(user)

@@ -17,6 +17,10 @@ class UserRepositoryInterface(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def list_customers(self, page: int, page_size: int) -> tuple[list[User], int]:
+        raise NotImplementedError
+
+    @abstractmethod
     def create(self, user: User) -> User:
         raise NotImplementedError
 

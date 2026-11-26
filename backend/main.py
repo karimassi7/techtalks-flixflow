@@ -1,8 +1,12 @@
 from fastapi import FastAPI
 
+from src.representation.controllers.admin_controller import router as admin_router
 from src.representation.controllers.auth_controller import router as auth_router
 from src.representation.controllers.catalogue_controller import (
     router as catalogue_router,
+)
+from src.representation.controllers.quotation_controller import (
+    router as quotation_router,
 )
 from src.representation.controllers.repair_request_controller import (
     router as repair_request_router,
@@ -14,6 +18,8 @@ def create_app() -> FastAPI:
     application.include_router(auth_router, prefix="/api/v1")
     application.include_router(catalogue_router, prefix="/api/v1")
     application.include_router(repair_request_router, prefix="/api/v1")
+    application.include_router(quotation_router, prefix="/api/v1")
+    application.include_router(admin_router, prefix="/api/v1")
     return application
 
 

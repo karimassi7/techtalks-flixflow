@@ -3,6 +3,10 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.application.dtos.ai_analysis_result import AIAnalysisResult
+from src.representation.schemas.quotation_schema import (
+    QuotationResponse,
+    StatusHistoryResponse,
+)
 
 
 def _strip(value: object) -> object:
@@ -50,3 +54,5 @@ class RepairRequestDetailResponse(RepairRequestResponse):
     device_model: str
     problem_description: str
     ai_analysis: AIAnalysisResponse | None
+    quotations: list[QuotationResponse]
+    status_history: list[StatusHistoryResponse]

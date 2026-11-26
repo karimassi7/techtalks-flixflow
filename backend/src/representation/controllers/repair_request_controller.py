@@ -7,6 +7,9 @@ from sqlmodel import Session
 
 from src.application.dtos.ai_analysis_result import AIAnalysisResult
 from src.application.service_interfaces.ai_provider_interface import AIProviderInterface
+from src.application.service_interfaces.quotation_service_interface import (
+    QuotationServiceInterface,
+)
 from src.application.service_interfaces.repair_request_service_interface import (
     InactiveServiceError,
     RepairRequestServiceInterface,
@@ -19,6 +22,7 @@ from src.core.config import get_settings
 from src.core.database import get_session, make_session
 from src.infrastructure.ai.groq_provider import GroqProvider
 from src.infrastructure.models.ai_analysis_model import AIAnalysis
+from src.infrastructure.models.quotation_model import Quotation
 from src.infrastructure.models.repair_request_model import RepairRequest
 from src.infrastructure.models.user_model import User
 from src.infrastructure.repositories.ai_analysis_repository import AIAnalysisRepository
@@ -26,6 +30,8 @@ from src.infrastructure.repositories.repair_request_repository import (
     RepairRequestRepository,
 )
 from src.infrastructure.repositories.service_repository import ServiceRepository
+from src.representation.controllers.quotation_controller import get_quotation_service
+from src.representation.schemas.quotation_schema import QuotationResponse
 from src.representation.schemas.repair_request_schema import (
     AIAnalysisResponse,
     RepairRequestCreateRequest,
@@ -105,12 +111,17 @@ def get_request_detail(
     service: Annotated[
         RepairRequestServiceInterface, Depends(get_repair_request_service)
     ],
+    quotation_service: Annotated[
+        QuotationServiceInterface, Depends(get_quotation_service)
+    ],
 ) -> RepairRequestDetailResponse:
     try:
         request, analysis = service.get_request_detail(request_id, current_user)
     except RequestNotFoundError:
         raise HTTPException(status_code=404, detail="Not found") from None
 
+    quotations = quotation_service.list_for_request(request_id, current_user)
+    status_history = quotation_service.list_status_history(request_id, current_user)
     base = _request_response(request, analysis).model_dump()
     base.update(
         device_type=request.device_type,
@@ -118,8 +129,26 @@ def get_request_detail(
         device_model=request.device_model,
         problem_description=request.problem_description,
         ai_analysis=_ai_analysis_response(analysis),
+        quotations=[_quotation_response(quotation) for quotation in quotations],
+        status_history=status_history,
     )
     return RepairRequestDetailResponse(**base)
+
+
+def _quotation_response(quotation: Quotation) -> QuotationResponse:
+    return QuotationResponse(
+        id=cast(int, quotation.id),
+        repair_request_id=quotation.repair_request_id,
+        issued_by_id=quotation.issued_by_id,
+        revision_no=quotation.revision_no,
+        diagnosis=quotation.diagnosis,
+        estimated_cost=quotation.amount,
+        notes=quotation.notes,
+        decision=quotation.decision,
+        quotation_date=quotation.quotation_date,
+        decided_by_id=quotation.decided_by_id,
+        decided_at=quotation.decided_at,
+    )
 
 
 def _ai_analysis_response(analysis: AIAnalysis | None) -> AIAnalysisResponse | None:
@@ -137,7 +166,7 @@ def _ai_analysis_response(analysis: AIAnalysis | None) -> AIAnalysisResponse | N
 
 
 def _request_response(
-    request: RepairRequest, analysis: AIAnalysis
+    request: RepairRequest, analysis: AIAnalysis | None
 ) -> RepairRequestResponse:
     return RepairRequestResponse(
         id=cast(int, request.id),
@@ -145,5 +174,5 @@ def _request_response(
         service_id=request.service_id,
         current_status=request.current_status,
         created_at=request.created_at,
-        ai_analysis_status=analysis.analysis_status,
+        ai_analysis_status=analysis.analysis_status if analysis else "pending",
     )
