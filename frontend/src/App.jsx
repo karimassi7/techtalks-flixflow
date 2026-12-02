@@ -3,6 +3,8 @@ import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { useAuth } from './hooks/useAuth.js'
 import { MainLayout } from './layouts/MainLayout.jsx'
+import { LoginPage } from './pages/auth/LoginPage.jsx'
+import { RegisterPage } from './pages/auth/RegisterPage.jsx'
 
 function PlaceholderPage({ title }) {
   const { isAuthenticated, user } = useAuth()
@@ -27,8 +29,8 @@ function App() {
           <Route element={<MainLayout />}>
             <Route path="/" element={<PlaceholderPage title="Service Catalogue" />} />
             <Route path="/track" element={<PlaceholderPage title="Track Repair" />} />
-            <Route path="/login" element={<PlaceholderPage title="Login" />} />
-            <Route path="/register" element={<PlaceholderPage title="Register" />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
 
             <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
               <Route
