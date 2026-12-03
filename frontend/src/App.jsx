@@ -6,6 +6,7 @@ import { MainLayout } from './layouts/MainLayout.jsx'
 import { LoginPage } from './pages/auth/LoginPage.jsx'
 import { RegisterPage } from './pages/auth/RegisterPage.jsx'
 import { CataloguePage } from './pages/customer/CataloguePage.jsx'
+import { SubmitRequestPage } from './pages/customer/SubmitRequestPage.jsx'
 import { TrackRequestPage } from './pages/customer/TrackRequestPage.jsx'
 
 function PlaceholderPage({ title }) {
@@ -35,10 +36,7 @@ function App() {
             <Route path="/register" element={<RegisterPage />} />
 
             <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
-              <Route
-                path="/requests/new"
-                element={<PlaceholderPage title="Submit Repair Request" />}
-              />
+              <Route path="/requests/new" element={<SubmitRequestPage />} />
               <Route
                 path="/requests/:requestId"
                 element={<PlaceholderPage title="Repair Request Detail" />}
