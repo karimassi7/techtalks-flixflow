@@ -5,6 +5,8 @@ import { useAuth } from './hooks/useAuth.js'
 import { MainLayout } from './layouts/MainLayout.jsx'
 import { LoginPage } from './pages/auth/LoginPage.jsx'
 import { RegisterPage } from './pages/auth/RegisterPage.jsx'
+import { CataloguePage } from './pages/customer/CataloguePage.jsx'
+import { TrackRequestPage } from './pages/customer/TrackRequestPage.jsx'
 
 function PlaceholderPage({ title }) {
   const { isAuthenticated, user } = useAuth()
@@ -27,8 +29,8 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<MainLayout />}>
-            <Route path="/" element={<PlaceholderPage title="Service Catalogue" />} />
-            <Route path="/track" element={<PlaceholderPage title="Track Repair" />} />
+            <Route path="/" element={<CataloguePage />} />
+            <Route path="/track" element={<TrackRequestPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
 

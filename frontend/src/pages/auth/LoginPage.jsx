@@ -36,9 +36,12 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       const loggedInUser = await login({ email: trimmedEmail, password })
-      const fromPath = location.state?.from?.pathname
+      const fromLocation = location.state?.from
+      const fromTarget = fromLocation?.pathname
+        ? `${fromLocation.pathname}${fromLocation.search || ''}`
+        : '/'
       const destination =
-        loggedInUser.role === 'admin' ? '/admin/requests' : fromPath || '/'
+        loggedInUser.role === 'admin' ? '/admin/requests' : fromTarget
       navigate(destination, { replace: true })
     } catch (err) {
       setError(getApiErrorMessage(err, 'Unable to sign in. Please try again.'))
