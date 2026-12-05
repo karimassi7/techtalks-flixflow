@@ -10,6 +10,9 @@ import '../../styles/catalogue.css'
 import '../../styles/requests.css'
 import { getApiErrorMessage } from '../../utils/error.js'
 
+const AI_POLL_INTERVAL_MS = 4000
+const AI_POLL_MAX_ATTEMPTS = 15
+
 const CONFIDENCE_TONE = {
   low: 'danger',
   medium: 'warning',
@@ -96,6 +99,7 @@ export function RequestDetailPage() {
   const [deciding, setDeciding] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
+  const [pollTimedOut, setPollTimedOut] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -133,6 +137,46 @@ export function RequestDetailPage() {
       cancelled = true
     }
   }, [requestId, reloadTick])
+
+  const isAnalysisPending = request?.ai_analysis_status === 'pending'
+
+  // Silently re-fetch while the AI analysis is pending, then stop on a result,
+  // after a fixed number of attempts, or when the page unmounts.
+  useEffect(() => {
+    if (!isAnalysisPending) {
+      return undefined
+    }
+
+    let cancelled = false
+    let attempts = 0
+    setPollTimedOut(false)
+
+    const timer = setInterval(async () => {
+      attempts += 1
+      try {
+        const data = await getRepairRequestDetail(requestId)
+        if (cancelled) {
+          return
+        }
+        setRequest(data)
+        if (data.ai_analysis_status !== 'pending') {
+          clearInterval(timer)
+          return
+        }
+      } catch {
+        // Ignore transient errors; the next tick or a manual refresh retries.
+      }
+      if (attempts >= AI_POLL_MAX_ATTEMPTS && !cancelled) {
+        clearInterval(timer)
+        setPollTimedOut(true)
+      }
+    }, AI_POLL_INTERVAL_MS)
+
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [isAnalysisPending, requestId])
 
   const quotations = useMemo(() => {
     const list = request?.quotations ?? []
@@ -266,8 +310,9 @@ export function RequestDetailPage() {
 
         {analysisStatus === 'pending' && (
           <p className="detail-muted">
-            Our AI assistant is still reviewing your issue. Refresh in a moment
-            to see the preliminary analysis.
+            {pollTimedOut
+              ? 'The AI analysis is taking longer than expected. Refresh in a moment to check again; our technicians will review your request either way.'
+              : 'Our AI assistant is still reviewing your issue. This page updates automatically.'}
           </p>
         )}
 
