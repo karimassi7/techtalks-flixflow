@@ -4,7 +4,7 @@ import { Navbar } from '../components/Navbar.jsx'
 import '../styles/layout.css'
 
 const WHATSAPP_URL =
-  import.meta.env.VITE_WHATSAPP_URL || 'https://wa.me/0000000000'
+  import.meta.env.VITE_WHATSAPP_URL || 'https://wa.me/+96170462258'
 
 export function MainLayout() {
   return (

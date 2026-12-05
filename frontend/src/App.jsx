@@ -6,6 +6,7 @@ import { MainLayout } from './layouts/MainLayout.jsx'
 import { LoginPage } from './pages/auth/LoginPage.jsx'
 import { RegisterPage } from './pages/auth/RegisterPage.jsx'
 import { CataloguePage } from './pages/customer/CataloguePage.jsx'
+import { RequestDetailPage } from './pages/customer/RequestDetailPage.jsx'
 import { SubmitRequestPage } from './pages/customer/SubmitRequestPage.jsx'
 import { TrackRequestPage } from './pages/customer/TrackRequestPage.jsx'
 
@@ -39,7 +40,7 @@ function App() {
               <Route path="/requests/new" element={<SubmitRequestPage />} />
               <Route
                 path="/requests/:requestId"
-                element={<PlaceholderPage title="Repair Request Detail" />}
+                element={<RequestDetailPage />}
               />
             </Route>
 
