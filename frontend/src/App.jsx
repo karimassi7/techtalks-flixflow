@@ -5,6 +5,8 @@ import { useAuth } from './hooks/useAuth.js'
 import { MainLayout } from './layouts/MainLayout.jsx'
 import { LoginPage } from './pages/auth/LoginPage.jsx'
 import { RegisterPage } from './pages/auth/RegisterPage.jsx'
+import { AdminRequestDetailPage } from './pages/admin/AdminRequestDetailPage.jsx'
+import { AdminRequestsPage } from './pages/admin/AdminRequestsPage.jsx'
 import { CataloguePage } from './pages/customer/CataloguePage.jsx'
 import { RequestDetailPage } from './pages/customer/RequestDetailPage.jsx'
 import { SubmitRequestPage } from './pages/customer/SubmitRequestPage.jsx'
@@ -47,11 +49,11 @@ function App() {
             <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
               <Route
                 path="/admin/requests"
-                element={<PlaceholderPage title="Admin Requests" />}
+                element={<AdminRequestsPage />}
               />
               <Route
                 path="/admin/requests/:requestId"
-                element={<PlaceholderPage title="Admin Request Detail" />}
+                element={<AdminRequestDetailPage />}
               />
               <Route
                 path="/admin/services"

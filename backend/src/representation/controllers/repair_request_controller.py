@@ -107,7 +107,7 @@ def submit_request(
 @router.get("/{request_id}", response_model=RepairRequestDetailResponse)
 def get_request_detail(
     request_id: int,
-    current_user: Annotated[User, Depends(require_roles("customer"))],
+    current_user: Annotated[User, Depends(require_roles("customer", "admin"))],
     service: Annotated[
         RepairRequestServiceInterface, Depends(get_repair_request_service)
     ],
