@@ -1,29 +1,18 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
-import { useAuth } from './hooks/useAuth.js'
 import { MainLayout } from './layouts/MainLayout.jsx'
+import { AdminRequestDetailPage } from './pages/admin/AdminRequestDetailPage.jsx'
+import { AdminRequestsPage } from './pages/admin/AdminRequestsPage.jsx'
+import { AdminCustomersPage } from './pages/admin/AdminCustomersPage.jsx'
+import { AdminServicesPage } from './pages/admin/AdminServicesPage.jsx'
 import { LoginPage } from './pages/auth/LoginPage.jsx'
 import { RegisterPage } from './pages/auth/RegisterPage.jsx'
 import { CataloguePage } from './pages/customer/CataloguePage.jsx'
 import { RequestDetailPage } from './pages/customer/RequestDetailPage.jsx'
 import { SubmitRequestPage } from './pages/customer/SubmitRequestPage.jsx'
 import { TrackRequestPage } from './pages/customer/TrackRequestPage.jsx'
-
-function PlaceholderPage({ title }) {
-  const { isAuthenticated, user } = useAuth()
-
-  return (
-    <section>
-      <h1 style={{ fontSize: '2rem', margin: '0 0 0.75rem' }}>{title}</h1>
-      <p>
-        {isAuthenticated
-          ? `Signed in as user #${user.id} (${user.role})`
-          : 'Not signed in'}
-      </p>
-    </section>
-  )
-}
+import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function App() {
   return (
@@ -45,25 +34,22 @@ function App() {
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-              <Route
-                path="/admin/requests"
-                element={<PlaceholderPage title="Admin Requests" />}
-              />
+              <Route path="/admin/requests" element={<AdminRequestsPage />} />
               <Route
                 path="/admin/requests/:requestId"
-                element={<PlaceholderPage title="Admin Request Detail" />}
+                element={<AdminRequestDetailPage />}
               />
               <Route
                 path="/admin/services"
-                element={<PlaceholderPage title="Manage Services" />}
+                element={<AdminServicesPage />}
               />
               <Route
                 path="/admin/customers"
-                element={<PlaceholderPage title="Customers" />}
+                element={<AdminCustomersPage />}
               />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
