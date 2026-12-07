@@ -1,0 +1,120 @@
+/*
+ * FixFlow design tokens.
+ * Spacing follows an 8px grid (with 4px half-steps for tight UI).
+ */
+:root {
+  /* Palette — light */
+  --canvas: #f5f7f5;
+  --surface: #ffffff;
+  --surface-sunken: #eef2ef;
+  --surface-hover: #f0f3f1;
+  --ink: #17211d;
+  --ink-2: #4a5751;
+  --ink-3: #6f7c76;
+  --line: #e2e7e3;
+  --line-strong: #cdd5d0;
+
+  --accent: #1f6b57;
+  --accent-hover: #185746;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3f0eb;
+  --accent-soft-ink: #175644;
+
+  --amber: #a86a12;
+  --amber-soft: #fbf0dc;
+  --amber-ink: #7d4e0c;
+  --blue: #2f5f9e;
+  --blue-soft: #e5edf8;
+  --blue-ink: #24497a;
+  --danger: #b0442f;
+  --danger-hover: #973824;
+  --danger-soft: #f9e6e1;
+  --danger-ink: #8d3422;
+  --neutral-soft: #edf0ee;
+  --neutral-ink: #48544e;
+
+  --focus: #2f8a70;
+  --overlay: rgba(16, 24, 21, 0.36);
+
+  --shadow-1: 0 1px 2px rgba(20, 33, 28, 0.06);
+  --shadow-2: 0 1px 2px rgba(20, 33, 28, 0.05), 0 8px 24px -8px rgba(20, 33, 28, 0.14);
+  --shadow-3: 0 2px 4px rgba(20, 33, 28, 0.06), 0 24px 48px -12px rgba(20, 33, 28, 0.24);
+
+  /* Type */
+  --font: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-xs: 0.8125rem; /* 13 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-md: 1rem; /* 16 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.625rem; /* 26 */
+  --text-2xl: 2.125rem; /* 34 */
+
+  /* Space (8px grid) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 40px;
+  --s-8: 48px;
+  --s-9: 64px;
+
+  /* Radius — by size of the element, not one value everywhere */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 200ms;
+
+  --content-max: 1120px;
+  --nav-h: 60px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0f1513;
+    --surface: #151c19;
+    --surface-sunken: #111816;
+    --surface-hover: #1b2420;
+    --ink: #e5ebe8;
+    --ink-2: #b2bdb8;
+    --ink-3: #87938e;
+    --line: #26302c;
+    --line-strong: #34403b;
+
+    --accent: #5dbb9d;
+    --accent-hover: #74c9ad;
+    --accent-ink: #0c1a15;
+    --accent-soft: #183229;
+    --accent-soft-ink: #8fd6bd;
+
+    --amber: #e0a54b;
+    --amber-soft: #33270f;
+    --amber-ink: #f0c47f;
+    --blue: #7ea7dc;
+    --blue-soft: #18253a;
+    --blue-ink: #a9c6ec;
+    --danger: #e27a63;
+    --danger-hover: #ec937f;
+    --danger-soft: #3a1c15;
+    --danger-ink: #f2a796;
+    --neutral-soft: #212a26;
+    --neutral-ink: #b2bdb8;
+
+    --focus: #74c9ad;
+    --overlay: rgba(0, 0, 0, 0.55);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -8px rgba(0, 0, 0, 0.5);
+    --shadow-3: 0 2px 4px rgba(0, 0, 0, 0.3), 0 24px 48px -12px rgba(0, 0, 0, 0.6);
+
+    color-scheme: dark;
+  }
+}

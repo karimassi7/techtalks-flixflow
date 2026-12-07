@@ -1,71 +1,64 @@
-import { ChevronLeft, ChevronRight, Eye, RefreshCw, Search } from 'lucide-react'
+import { Inbox, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { ReferenceTag } from '../../components/RepairProgress.jsx'
+import { StatusBadge } from '../../components/StatusBadge.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { PageHeader, Pagination, SegmentedControl } from '../../components/ui/Controls.jsx'
+import { Alert, EmptyState, Skeleton } from '../../components/ui/Feedback.jsx'
 import { listRepairRequests } from '../../services/adminService.js'
 import '../../styles/admin.css'
 import { getApiErrorMessage } from '../../utils/error.js'
+import { formatDateTime, formatRelative, formatStatus } from '../../utils/format.js'
+import { ADMIN_STATUS_FILTERS } from '../../utils/statuses.js'
 
 const PAGE_SIZE = 20
-const STATUS_OPTIONS = [
-  { value: '', label: 'All statuses' },
-  { value: 'received', label: 'Received' },
-  { value: 'diagnosis', label: 'Diagnosis' },
-  { value: 'awaiting_quote_approval', label: 'Awaiting quote approval' },
-  { value: 'quotation_approved', label: 'Quotation approved' },
-  { value: 'quotation_rejected', label: 'Quotation rejected' },
-  { value: 'repairing', label: 'Repairing' },
-  { value: 'testing', label: 'Testing' },
-  { value: 'ready_for_pickup', label: 'Ready for pickup' },
-  { value: 'delivered', label: 'Delivered' },
-]
 
-function formatDate(value) {
-  if (!value) {
-    return '—'
-  }
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
-
-function formatStatus(status) {
-  return String(status ?? '')
-    .split('_')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
+function TableSkeleton({ rows = 6 }) {
+  return Array.from({ length: rows }, (_, index) => (
+    <tr key={index} aria-hidden="true">
+      <td><Skeleton width={110} height={16} /></td>
+      <td><Skeleton width={140} height={14} /><Skeleton width={180} height={11} className="skeleton-gap" /></td>
+      <td><Skeleton width={120} height={14} /></td>
+      <td><Skeleton width={96} height={22} radius={999} /></td>
+      <td><Skeleton width={70} height={12} /></td>
+    </tr>
+  ))
 }
 
 export function AdminRequestsPage() {
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
-  async function loadRequests() {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await listRepairRequests({ page, pageSize: PAGE_SIZE, status })
-      setResult(data)
-    } catch (loadError) {
-      setError(getApiErrorMessage(loadError, 'Could not load repair requests.'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [reloadTick, setReloadTick] = useState(0)
 
   useEffect(() => {
-    loadRequests()
-  }, [page, status])
-
-  const requests = result?.items ?? []
-  const filteredRequests = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) {
-      return requests
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    listRepairRequests({ page, pageSize: PAGE_SIZE, status })
+      .then((data) => {
+        if (!cancelled) setResult(data)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(getApiErrorMessage(err, 'Check your connection and try again.'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
     }
+  }, [page, status, reloadTick])
+
+  const requests = useMemo(() => result?.items ?? [], [result])
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return requests
     return requests.filter((request) =>
       [
         request.reference_number,
@@ -73,176 +66,159 @@ export function AdminRequestsPage() {
         request.customer?.email,
         request.device_brand,
         request.device_model,
-        request.current_status,
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query)),
     )
   }, [requests, search])
 
-  const total = result?.total ?? 0
-  const totalPages = result?.total_pages ?? 0
-  const currentPage = result?.page ?? page
+  const statusLabel = ADMIN_STATUS_FILTERS.find((option) => option.value === status)?.label
 
-  function changeStatus(event) {
-    setStatus(event.target.value)
+  function changeStatus(value) {
+    setStatus(value)
     setPage(1)
   }
 
+  function openRequest(request) {
+    navigate(`/admin/requests/${request.id}`, { state: { request } })
+  }
+
+  const showTable = loading || (!error && visible.length > 0)
+
   return (
-    <section className="admin-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Repair Requests</h1>
-          <p className="page-subtitle">
-            Review incoming customer repairs and their latest progress.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={loadRequests}
-          disabled={loading}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>Refresh</span>
-        </button>
-      </div>
+    <div className="admin-page">
+      <PageHeader
+        title="Requests"
+        description={
+          loading && !result
+            ? 'Loading the queue…'
+            : `${result?.total ?? 0} ${result?.total === 1 ? 'request' : 'requests'}${status ? ` in ${statusLabel}` : ''}`
+        }
+        actions={
+          <Button icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
 
-      <div className="admin-content-card">
-        <div className="admin-list-heading">
-          <div>
-            <h2>All repair requests</h2>
-            <p>
-              {loading
-                ? 'Loading requests…'
-                : `${total} repair request${total === 1 ? '' : 's'}`}
-            </p>
-          </div>
-          {!loading && <span className="admin-count">{total}</span>}
-        </div>
-
-        <div className="admin-toolbar">
-          <label className="admin-search-field">
-            <Search size={16} aria-hidden="true" />
-            <span className="sr-only">Search this page of requests</span>
+      <div className="panel">
+        <div className="toolbar">
+          <SegmentedControl
+            label="Filter by status"
+            options={ADMIN_STATUS_FILTERS}
+            value={status}
+            onChange={changeStatus}
+            size="sm"
+            scroll
+          />
+          <label className="search-field">
+            <Search size={15} aria-hidden="true" />
+            <span className="sr-only">Search this page</span>
             <input
               type="search"
+              className="input"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search reference, customer, or device"
+              placeholder="Reference, customer or device"
             />
-          </label>
-          <label className="admin-filter-field">
-            <span>Status</span>
-            <select value={status} onChange={changeStatus}>
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value || 'all'} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
           </label>
         </div>
 
-        {!loading && error && (
-          <div className="state-box" role="alert">
-            <p className="state-box-title">Unable to load repair requests</p>
-            <p className="state-box-text">{error}</p>
-            <button type="button" className="btn btn--primary" onClick={loadRequests}>
-              Try again
-            </button>
+        {error && !loading && (
+          <div className="panel-section">
+            <Alert
+              tone="error"
+              title="Couldn’t load requests"
+              action={
+                <Button size="sm" icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)}>
+                  Try again
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
           </div>
         )}
 
-        {loading && <p className="admin-state">Loading repair requests...</p>}
-
         {!loading && !error && requests.length === 0 && (
-          <p className="admin-state">No repair requests match this status.</p>
+          <EmptyState icon={Inbox} title={status ? `Nothing in “${statusLabel}”` : 'No requests yet'}
+            action={status && <Button size="sm" onClick={() => changeStatus('')}>Show all requests</Button>}
+          >
+            {status
+              ? 'No repairs are at this stage right now.'
+              : 'New repair requests from customers will appear here.'}
+          </EmptyState>
         )}
 
-        {!loading && !error && requests.length > 0 && filteredRequests.length === 0 && (
-          <p className="admin-state">No requests on this page match your search.</p>
+        {!loading && !error && requests.length > 0 && visible.length === 0 && (
+          <EmptyState icon={Search} title="No matches on this page" compact
+            action={<Button size="sm" onClick={() => setSearch('')}>Clear search</Button>}
+          >
+            Search only looks at the requests shown on this page.
+          </EmptyState>
         )}
 
-        {!loading && !error && filteredRequests.length > 0 && (
-          <>
-            <div className="admin-table-wrap">
-              <table className="admin-table admin-request-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Reference</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Device</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Updated</th>
-                    <th scope="col"><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRequests.map((request) => (
-                    <tr key={request.id}>
-                      <td data-label="Reference" className="admin-reference">
-                        {request.reference_number}
-                      </td>
-                      <td data-label="Customer">
-                        <strong>{request.customer.full_name}</strong>
-                        <span className="admin-secondary">{request.customer.email}</span>
-                      </td>
-                      <td data-label="Device">
-                        <strong>{request.device_brand} {request.device_model}</strong>
-                        <span className="admin-secondary">{request.device_type}</span>
-                      </td>
-                      <td data-label="Status">
-                        <span className="status-badge status-badge--neutral">
-                          {formatStatus(request.current_status)}
-                        </span>
-                      </td>
-                      <td data-label="Updated">{formatDate(request.status_updated_at)}</td>
-                      <td data-label="Actions">
+        {showTable && (
+          <div className="table-wrap">
+            <table className="table table--interactive table--stack">
+              <thead>
+                <tr>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Device</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <TableSkeleton />
+                ) : (
+                  visible.map((request) => (
+                    <tr key={request.id} onClick={() => openRequest(request)}>
+                      <td data-label="Reference">
                         <Link
                           to={`/admin/requests/${request.id}`}
                           state={{ request }}
-                          className="btn btn--ghost"
+                          className="cell-link"
+                          onClick={(event) => event.stopPropagation()}
                         >
-                          <Eye size={15} aria-hidden="true" />
-                          <span>View</span>
+                          <ReferenceTag value={request.reference_number} size="sm" />
                         </Link>
                       </td>
+                      <td data-label="Customer">
+                        <span className="cell-primary">{request.customer.full_name}</span>
+                        <span className="cell-secondary">{request.customer.email}</span>
+                      </td>
+                      <td data-label="Device">
+                        <span className="cell-primary">
+                          {request.device_brand} {request.device_model}
+                        </span>
+                        <span className="cell-secondary">{formatStatus(request.device_type)}</span>
+                      </td>
+                      <td data-label="Status">
+                        <StatusBadge status={request.current_status} size="sm" />
+                      </td>
+                      <td data-label="Updated" title={formatDateTime(request.status_updated_at)}>
+                        <span className="cell-secondary cell-time">{formatRelative(request.status_updated_at)}</span>
+                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {totalPages > 1 && (
-              <nav className="admin-pagination" aria-label="Repair request pages">
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => setPage((current) => current - 1)}
-                  disabled={loading || currentPage <= 1}
-                >
-                  <ChevronLeft size={16} aria-hidden="true" />
-                  Previous
-                </button>
-                <span>
-                  Page {currentPage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={loading || currentPage >= totalPages}
-                >
-                  Next
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </nav>
-            )}
-          </>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        <Pagination
+          page={result?.page ?? page}
+          totalPages={result?.total_pages ?? 0}
+          total={result?.total}
+          onChange={setPage}
+          disabled={loading}
+          label="Request pages"
+        />
       </div>
-    </section>
+    </div>
   )
 }

@@ -1,8 +1,24 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Button } from '../../components/ui/Button.jsx'
+import { Alert } from '../../components/ui/Feedback.jsx'
+import { Field } from '../../components/ui/Field.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
-import '../../styles/auth.css'
 import { getApiErrorMessage } from '../../utils/error.js'
+import { AuthShell } from './AuthShell.jsx'
+
+function validate({ email, password }) {
+  const errors = {}
+  if (!email.trim()) {
+    errors.email = 'Enter your email address.'
+  } else if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+    errors.email = 'That email address doesn’t look right.'
+  }
+  if (!password) {
+    errors.password = 'Enter your password.'
+  }
+  return errors
+}
 
 export function LoginPage() {
   const { isAuthenticated, user, login } = useAuth()
@@ -10,113 +26,104 @@ export function LoginPage() {
   const location = useLocation()
 
   const registeredNotice = Boolean(location.state?.registered)
-  const initialEmail =
-    typeof location.state?.email === 'string' ? location.state.email : ''
+  const initialEmail = typeof location.state?.email === 'string' ? location.state.email : ''
 
-  const [email, setEmail] = useState(initialEmail)
-  const [password, setPassword] = useState('')
+  const [values, setValues] = useState({ email: initialEmail, password: '' })
+  const [touched, setTouched] = useState({})
+  const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   if (isAuthenticated && user) {
-    const defaultTarget = user.role === 'admin' ? '/admin/requests' : '/'
-    return <Navigate to={defaultTarget} replace />
+    return <Navigate to={user.role === 'admin' ? '/admin/requests' : '/'} replace />
+  }
+
+  const errors = validate(values)
+  const showError = (name) => (submitted || touched[name] ? errors[name] : undefined)
+
+  function change(event) {
+    const { name, value } = event.target
+    setValues((current) => ({ ...current, [name]: value }))
+  }
+
+  function blur(event) {
+    const { name } = event.target
+    setTouched((current) => ({ ...current, [name]: true }))
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+    setSubmitted(true)
     setError('')
-
-    const trimmedEmail = email.trim()
-    if (!trimmedEmail || !password) {
-      setError('Please enter both your email and password.')
+    if (Object.keys(errors).length) {
       return
     }
 
     setSubmitting(true)
     try {
-      const loggedInUser = await login({ email: trimmedEmail, password })
-      const fromLocation = location.state?.from
-      const fromTarget = fromLocation?.pathname
-        ? `${fromLocation.pathname}${fromLocation.search || ''}`
-        : '/'
-      const destination =
-        loggedInUser.role === 'admin' ? '/admin/requests' : fromTarget
-      navigate(destination, { replace: true })
+      const loggedInUser = await login({ email: values.email.trim(), password: values.password })
+      const from = location.state?.from
+      const fromTarget = from?.pathname ? `${from.pathname}${from.search || ''}` : '/'
+      navigate(loggedInUser.role === 'admin' ? '/admin/requests' : fromTarget, { replace: true })
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to sign in. Please try again.'))
+      const status = err?.response?.status
+      setError(
+        status === 401
+          ? 'The email or password is incorrect.'
+          : getApiErrorMessage(err, 'We couldn’t sign you in. Try again in a moment.'),
+      )
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <section className="auth-container">
-      <div className="auth-card">
-        <h1 className="auth-title">Sign in</h1>
-        <p className="auth-subtitle">Access your FixFlow repair account.</p>
+    <AuthShell
+      title="Sign in"
+      description="Check on your repairs and approve quotes."
+      footer={
+        <>
+          New here? <Link to="/register">Create an account</Link>
+        </>
+      }
+    >
+      {registeredNotice && !error && (
+        <Alert tone="success" title="Account created">
+          Sign in with the password you just chose.
+        </Alert>
+      )}
+      {error && <Alert tone="error">{error}</Alert>}
 
-        {registeredNotice && !error && (
-          <div className="form-alert form-alert--success" role="status">
-            Account created successfully. Please sign in.
-          </div>
-        )}
-
-        {error && (
-          <div className="form-alert form-alert--error" role="alert">
-            {error}
-          </div>
-        )}
-
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label htmlFor="login-email" className="form-label">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              className="form-input"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="login-password" className="form-label">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              className="form-input"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn--primary btn--full"
-            disabled={submitting}
-          >
-            {submitting ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
-        <p className="auth-footer">
-          Don&apos;t have an account?{' '}
-          <Link to="/register" className="auth-link">
-            Register
-          </Link>
-        </p>
-      </div>
-    </section>
+      <form className="form-stack" onSubmit={handleSubmit} noValidate>
+        <Field id="login-email" label="Email" error={showError('email')}>
+          <input
+            className="input"
+            type="email"
+            name="email"
+            autoComplete="email"
+            inputMode="email"
+            value={values.email}
+            onChange={change}
+            onBlur={blur}
+            autoFocus={!initialEmail}
+          />
+        </Field>
+        <Field id="login-password" label="Password" error={showError('password')}>
+          <input
+            className="input"
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            value={values.password}
+            onChange={change}
+            onBlur={blur}
+            autoFocus={Boolean(initialEmail)}
+          />
+        </Field>
+        <Button type="submit" variant="primary" size="lg" block loading={submitting}>
+          {submitting ? 'Signing in' : 'Sign in'}
+        </Button>
+      </form>
+    </AuthShell>
   )
 }

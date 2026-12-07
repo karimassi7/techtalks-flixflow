@@ -1,41 +1,19 @@
-const STATUS_TONE_MAP = {
-  received: 'info',
-  diagnosis: 'info',
-  awaiting_quote_approval: 'warning',
-  pending: 'warning',
-  quotation_approved: 'success',
-  approved: 'success',
-  completed: 'success',
-  ready_for_pickup: 'success',
-  delivered: 'neutral',
-  repairing: 'info',
-  testing: 'info',
-  quotation_rejected: 'danger',
-  rejected: 'danger',
-  failed: 'danger',
-}
+import { getStatusMeta } from '../utils/statuses.js'
 
-function formatStatusLabel(value) {
-  if (!value || typeof value !== 'string') {
-    return 'Unknown'
-  }
-  if (!value.includes('_')) {
-    return value.charAt(0).toUpperCase() + value.slice(1)
-  }
-  return value
-    .split('_')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
-}
-
-export function StatusBadge({ status }) {
-  const normalized = typeof status === 'string' ? status.trim().toLowerCase() : ''
-  const tone = STATUS_TONE_MAP[normalized] ?? 'neutral'
-
+export function Badge({ tone = 'neutral', size = 'md', dot = true, children }) {
   return (
-    <span className={`status-badge status-badge--${tone}`}>
-      {formatStatusLabel(status)}
+    <span className={`badge badge--${tone} badge--${size}`}>
+      {dot && <span className="badge-dot" aria-hidden="true" />}
+      {children}
     </span>
+  )
+}
+
+export function StatusBadge({ status, size }) {
+  const meta = getStatusMeta(status)
+  return (
+    <Badge tone={meta.tone} size={size}>
+      {meta.label}
+    </Badge>
   )
 }

@@ -1,25 +1,22 @@
-import { Pencil, Plus, Power, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import {
-  createService,
-  listActiveServices,
-  updateService,
-} from '../../services/catalogueService.js'
+import { PackageOpen, Pencil, Plus, Power, RefreshCw } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Button } from '../../components/ui/Button.jsx'
+import { PageHeader, SegmentedControl } from '../../components/ui/Controls.jsx'
+import { ConfirmDialog, Dialog } from '../../components/ui/Dialog.jsx'
+import { Alert, EmptyState, Skeleton } from '../../components/ui/Feedback.jsx'
+import { Field } from '../../components/ui/Field.jsx'
+import { useToast } from '../../hooks/useToast.js'
+import { createService, listActiveServices, updateService } from '../../services/catalogueService.js'
 import '../../styles/admin.css'
 import { getApiErrorMessage } from '../../utils/error.js'
+import { formatServicePrice, toNumber } from '../../utils/format.js'
 
-const EMPTY_FORM = {
-  name: '',
-  category: '',
-  description: '',
-  priceType: 'fixed',
-  price: '',
-}
+const EMPTY_FORM = { name: '', category: '', description: '', priceType: 'fixed', price: '' }
 
-const PRICE_TYPE_OPTIONS = [
-  { value: 'fixed', label: 'Fixed price' },
-  { value: 'starting', label: 'Starting price' },
-  { value: 'requires_diagnosis', label: 'Requires diagnosis' },
+const PRICE_TYPES = [
+  { value: 'fixed', label: 'Fixed' },
+  { value: 'starting', label: 'Starting from' },
+  { value: 'requires_diagnosis', label: 'After diagnosis' },
 ]
 
 function toFormValues(service) {
@@ -32,354 +29,337 @@ function toFormValues(service) {
   }
 }
 
-function servicePayload(form) {
-  const requiresPrice = form.priceType !== 'requires_diagnosis'
+function validate(form) {
+  const errors = {}
+  if (!form.name.trim()) errors.name = 'Give the service a name customers will recognise.'
+  if (!form.category.trim()) errors.category = 'Choose or type a category.'
+  if (form.priceType !== 'requires_diagnosis') {
+    const price = toNumber(form.price)
+    if (price === null || price < 0) errors.price = 'Enter a price of 0 or more.'
+  }
+  return errors
+}
+
+function toPayload(form) {
+  const needsPrice = form.priceType !== 'requires_diagnosis'
   return {
     name: form.name.trim(),
     category: form.category.trim(),
     description: form.description.trim() || null,
     price_type: form.priceType,
-    price: requiresPrice ? Number(form.price) : null,
+    price: needsPrice ? Number(form.price) : null,
   }
 }
 
-function formatPrice(service) {
-  if (service.price_type === 'requires_diagnosis') {
-    return 'Quote after inspection'
-  }
-  const amount = Number(service.price)
-  if (!Number.isFinite(amount)) {
-    return 'Price unavailable'
-  }
-  return service.price_type === 'starting'
-    ? `From $${amount.toFixed(2)}`
-    : `$${amount.toFixed(2)}`
+function sortServices(list) {
+  return [...list].sort((a, b) => `${a.category}${a.name}`.localeCompare(`${b.category}${b.name}`))
 }
 
-export function AdminServicesPage() {
-  const [services, setServices] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
-  const [form, setForm] = useState(EMPTY_FORM)
-  const [editingService, setEditingService] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [deactivatingId, setDeactivatingId] = useState(null)
+function ServiceForm({ initial, categories, saving, onSubmit, formId }) {
+  const [form, setForm] = useState(initial)
+  const [submitted, setSubmitted] = useState(false)
+  const errors = validate(form)
+  const show = (name) => (submitted ? errors[name] : undefined)
+  const needsPrice = form.priceType !== 'requires_diagnosis'
 
-  async function loadServices() {
-    setLoading(true)
-    setLoadError('')
-    try {
-      const data = await listActiveServices()
-      setServices(Array.isArray(data) ? data : [])
-    } catch (error) {
-      setLoadError(getApiErrorMessage(error, 'Could not load repair services.'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadServices()
-  }, [])
-
-  function changeField(event) {
+  function change(event) {
     const { name, value } = event.target
     setForm((current) => ({ ...current, [name]: value }))
   }
 
-  function startEditing(service) {
-    setEditingService(service)
-    setForm(toFormValues(service))
-    setActionError('')
-    setNotice('')
-  }
-
-  function cancelEditing() {
-    setEditingService(null)
-    setForm(EMPTY_FORM)
-    setActionError('')
-  }
-
-  async function saveService(event) {
+  function handleSubmit(event) {
     event.preventDefault()
-    setActionError('')
-    setNotice('')
+    setSubmitted(true)
+    if (Object.keys(errors).length || saving) return
+    onSubmit(toPayload(form))
+  }
 
-    const needsPrice = form.priceType !== 'requires_diagnosis'
-    if (!form.name.trim() || !form.category.trim()) {
-      setActionError('Service name and category are required.')
-      return
-    }
-    if (needsPrice && (!form.price || Number(form.price) < 0)) {
-      setActionError('Enter a valid price for this price type.')
-      return
-    }
+  return (
+    <form id={formId} className="form-stack" onSubmit={handleSubmit} noValidate>
+      <Field id="service-name" label="Name" error={show('name')}>
+        <input className="input" name="name" value={form.name} onChange={change} maxLength={100} placeholder="Screen replacement" autoFocus />
+      </Field>
+      <Field id="service-category" label="Category" error={show('category')} hint="Groups services on the price list.">
+        <input
+          className="input"
+          name="category"
+          value={form.category}
+          onChange={change}
+          maxLength={50}
+          list="service-categories"
+          placeholder="Smartphones"
+        />
+      </Field>
+      <datalist id="service-categories">
+        {categories.map((category) => (
+          <option key={category} value={category} />
+        ))}
+      </datalist>
+      <Field id="service-description" label="Description" optional>
+        <textarea
+          className="input"
+          name="description"
+          rows={3}
+          value={form.description}
+          onChange={change}
+          maxLength={2000}
+          placeholder="Original-quality panel, fitted and tested."
+        />
+      </Field>
+      <div className="field">
+        <span className="field-label">Pricing</span>
+        <SegmentedControl
+          label="Pricing"
+          name="priceType"
+          value={form.priceType}
+          onChange={(value) => setForm((current) => ({ ...current, priceType: value }))}
+          options={PRICE_TYPES}
+        />
+      </div>
+      {needsPrice ? (
+        <Field id="service-price" label={form.priceType === 'starting' ? 'Starting price' : 'Price'} error={show('price')}>
+          {(controlProps) => (
+            <div className="input-affix">
+              <span className="input-prefix" aria-hidden="true">$</span>
+              <input
+                {...controlProps}
+                className="input"
+                name="price"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.price}
+                onChange={change}
+                placeholder="0.00"
+              />
+            </div>
+          )}
+        </Field>
+      ) : (
+        <p className="muted">Customers see “After diagnosis” and get a quote once you inspect the device.</p>
+      )}
+    </form>
+  )
+}
 
+export function AdminServicesPage() {
+  const toast = useToast()
+  const [services, setServices] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadTick, setReloadTick] = useState(0)
+  const [editor, setEditor] = useState(null) // { service } | { service: null } for new
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [toDeactivate, setToDeactivate] = useState(null)
+  const [deactivating, setDeactivating] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setLoadError('')
+    listActiveServices()
+      .then((data) => {
+        if (!cancelled) setServices(sortServices(Array.isArray(data) ? data : []))
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(getApiErrorMessage(err, 'Check your connection and try again.'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [reloadTick])
+
+  const categories = useMemo(() => Array.from(new Set(services.map((item) => item.category))), [services])
+
+  function openEditor(service = null) {
+    setSaveError('')
+    setEditor({ service })
+  }
+
+  async function save(payload) {
     setSaving(true)
+    setSaveError('')
     try {
-      const payload = servicePayload(form)
-      if (editingService) {
-        const updated = await updateService(editingService.id, payload)
-        setServices((current) =>
-          current.map((service) =>
-            service.id === updated.id ? updated : service,
-          ),
-        )
-        setNotice(`Updated ${updated.name}.`)
+      if (editor.service) {
+        const updated = await updateService(editor.service.id, payload)
+        setServices((current) => sortServices(current.map((item) => (item.id === updated.id ? updated : item))))
+        toast.success('Service updated', updated.name)
       } else {
         const created = await createService(payload)
-        setServices((current) =>
-          [...current, created].sort((left, right) =>
-            `${left.category}${left.name}`.localeCompare(
-              `${right.category}${right.name}`,
-            ),
-          ),
-        )
-        setNotice(`Added ${created.name}.`)
+        setServices((current) => sortServices([...current, created]))
+        toast.success('Service added', `${created.name} is now on the price list.`)
       }
-      setEditingService(null)
-      setForm(EMPTY_FORM)
-    } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Could not save the service.'))
+      setEditor(null)
+    } catch (err) {
+      setSaveError(getApiErrorMessage(err, 'The service wasn’t saved.'))
     } finally {
       setSaving(false)
     }
   }
 
-  async function deactivateService(service) {
-    const confirmed = window.confirm(
-      `Deactivate “${service.name}”? Customers will no longer be able to request it.`,
-    )
-    if (!confirmed) {
-      return
-    }
-
-    setActionError('')
-    setNotice('')
-    setDeactivatingId(service.id)
+  async function deactivate() {
+    const service = toDeactivate
+    setDeactivating(true)
     try {
       await updateService(service.id, { is_active: false })
       setServices((current) => current.filter((item) => item.id !== service.id))
-      if (editingService?.id === service.id) {
-        cancelEditing()
-      }
-      setNotice(`${service.name} is no longer active.`)
-    } catch (error) {
-      setActionError(
-        getApiErrorMessage(error, 'Could not deactivate the service.'),
-      )
+      toast.success('Service removed', `${service.name} is no longer on the price list.`)
+      setToDeactivate(null)
+    } catch (err) {
+      toast.error('Couldn’t remove the service', getApiErrorMessage(err, 'Try again in a moment.'))
     } finally {
-      setDeactivatingId(null)
+      setDeactivating(false)
     }
   }
 
-  const requiresPrice = form.priceType !== 'requires_diagnosis'
-
   return (
-    <section className="admin-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Manage Services</h1>
-          <p className="page-subtitle">
-            Add, edit, and deactivate the services customers can request.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={loadServices}
-          disabled={loading}
+    <div className="admin-page">
+      <PageHeader
+        title="Services"
+        description="What customers see on the price list and can request."
+        actions={
+          <>
+            <Button icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)} disabled={loading} aria-label="Refresh services" />
+            <Button variant="primary" icon={Plus} onClick={() => openEditor()}>
+              Add service
+            </Button>
+          </>
+        }
+      />
+
+      {loadError && !loading && (
+        <Alert
+          tone="error"
+          title="Couldn’t load services"
+          action={
+            <Button size="sm" icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)}>
+              Try again
+            </Button>
+          }
         >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>Refresh</span>
-        </button>
-      </div>
+          {loadError}
+        </Alert>
+      )}
 
-      <div className="admin-layout">
-        <aside className="admin-form-card">
-          <div className="admin-form-heading">
-            <h2>{editingService ? 'Edit service' : 'Add a service'}</h2>
-            {editingService && (
-              <button
-                type="button"
-                className="icon-button"
-                onClick={cancelEditing}
-                aria-label="Cancel editing"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          {actionError && (
-            <div className="form-alert form-alert--error" role="alert">
-              {actionError}
-            </div>
-          )}
-          {notice && (
-            <div className="form-alert form-alert--success" role="status">
-              {notice}
-            </div>
-          )}
-
-          <form className="admin-form" onSubmit={saveService} noValidate>
-            <label className="form-group">
-              <span className="form-label">Service name</span>
-              <input
-                className="form-input"
-                name="name"
-                value={form.name}
-                onChange={changeField}
-                maxLength={100}
-                required
-              />
-            </label>
-
-            <label className="form-group">
-              <span className="form-label">Category</span>
-              <input
-                className="form-input"
-                name="category"
-                value={form.category}
-                onChange={changeField}
-                placeholder="e.g. Smartphones"
-                maxLength={50}
-                required
-              />
-            </label>
-
-            <label className="form-group">
-              <span className="form-label">Description</span>
-              <textarea
-                className="form-textarea admin-textarea"
-                name="description"
-                value={form.description}
-                onChange={changeField}
-                maxLength={2000}
-              />
-            </label>
-
-            <label className="form-group">
-              <span className="form-label">Pricing</span>
-              <select
-                className="form-select"
-                name="priceType"
-                value={form.priceType}
-                onChange={changeField}
-              >
-                {PRICE_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {requiresPrice && (
-              <label className="form-group">
-                <span className="form-label">Price (USD)</span>
-                <input
-                  className="form-input"
-                  name="price"
-                  value={form.price}
-                  onChange={changeField}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                />
-              </label>
-            )}
-
-            <div className="admin-form-actions">
-              <button type="submit" className="btn btn--primary" disabled={saving}>
-                {editingService ? <Pencil size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-                <span>
-                  {saving
-                    ? 'Saving...'
-                    : editingService
-                      ? 'Save changes'
-                      : 'Add service'}
-                </span>
-              </button>
-              {editingService && (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={cancelEditing}
-                  disabled={saving}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </aside>
-
-        <div className="admin-content-card">
-          <div className="admin-list-heading">
-            <div>
-              <h2>Active services</h2>
-              <p>Only active services are shown to customers and available for requests.</p>
-            </div>
-            {!loading && <span className="admin-count">{services.length}</span>}
-          </div>
-
-          {loading && <p className="admin-state">Loading services...</p>}
-          {!loading && loadError && (
-            <div className="state-box" role="alert">
-              <p className="state-box-title">Unable to load services</p>
-              <p className="state-box-text">{loadError}</p>
-              <button type="button" className="btn btn--primary" onClick={loadServices}>
-                Try again
-              </button>
-            </div>
-          )}
-          {!loading && !loadError && services.length === 0 && (
-            <p className="admin-state">No active services yet. Add the first one here.</p>
-          )}
-          {!loading && !loadError && services.length > 0 && (
-            <div className="admin-service-list">
-              {services.map((service) => (
-                <article key={service.id} className="admin-service-card">
-                  <div>
-                    <span className="admin-category">{service.category}</span>
-                    <h3>{service.name}</h3>
-                    <p>{service.description || 'No description provided.'}</p>
-                  </div>
-                  <div className="admin-service-footer">
-                    <span className="admin-price">{formatPrice(service)}</span>
-                    <div className="admin-row-actions">
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => startEditing(service)}
-                        disabled={deactivatingId === service.id}
-                      >
-                        <Pencil size={15} aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--danger"
-                        onClick={() => deactivateService(service)}
-                        disabled={deactivatingId === service.id}
-                      >
-                        <Power size={15} aria-hidden="true" />
-                        <span>
-                          {deactivatingId === service.id ? 'Deactivating...' : 'Deactivate'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
+      {!loadError && (
+        <div className="panel">
+          {!loading && services.length === 0 ? (
+            <EmptyState
+              icon={PackageOpen}
+              title="No services yet"
+              action={
+                <Button variant="primary" icon={Plus} onClick={() => openEditor()}>
+                  Add your first service
+                </Button>
+              }
+            >
+              Add the repairs you offer so customers can see prices and send requests.
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table table--stack">
+                <thead>
+                  <tr>
+                    <th scope="col">Service</th>
+                    <th scope="col">Category</th>
+                    <th scope="col" className="align-right">
+                      Price
+                    </th>
+                    <th scope="col">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading
+                    ? [0, 1, 2, 3].map((row) => (
+                        <tr key={row} aria-hidden="true">
+                          <td><Skeleton width={180} height={14} /><Skeleton width={240} height={11} className="skeleton-gap" /></td>
+                          <td><Skeleton width={90} height={12} /></td>
+                          <td><Skeleton width={70} height={14} className="skeleton-right" /></td>
+                          <td />
+                        </tr>
+                      ))
+                    : services.map((service) => {
+                        const price = formatServicePrice(service)
+                        return (
+                          <tr key={service.id}>
+                            <td data-label="Service" className="service-cell">
+                              <span className="cell-primary">{service.name}</span>
+                              {service.description && <span className="cell-secondary clamp-1">{service.description}</span>}
+                            </td>
+                            <td data-label="Category">{service.category}</td>
+                            <td data-label="Price" className="align-right">
+                              <span className="cell-primary price-cell">{price.amount}</span>
+                            </td>
+                            <td className="row-actions">
+                              <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openEditor(service)}>
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger-ghost"
+                                icon={Power}
+                                onClick={() => setToDeactivate(service)}
+                                aria-label={`Remove ${service.name} from the price list`}
+                                title="Remove from price list"
+                              />
+                            </td>
+                          </tr>
+                        )
+                      })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
-      </div>
-    </section>
+      )}
+
+      <Dialog
+        open={Boolean(editor)}
+        onClose={() => !saving && setEditor(null)}
+        variant="drawer"
+        title={editor?.service ? 'Edit service' : 'Add a service'}
+        description={editor?.service ? 'Changes show on the price list right away.' : 'It appears on the price list once saved.'}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditor(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="service-form" variant="primary" loading={saving}>
+              {editor?.service ? 'Save changes' : 'Add service'}
+            </Button>
+          </>
+        }
+      >
+        {saveError && <Alert tone="error" className="dialog-alert">{saveError}</Alert>}
+        {editor && (
+          <ServiceForm
+            key={editor.service?.id ?? 'new'}
+            formId="service-form"
+            initial={editor.service ? toFormValues(editor.service) : EMPTY_FORM}
+            categories={categories}
+            saving={saving}
+            onSubmit={save}
+          />
+        )}
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(toDeactivate)}
+        title={`Remove ${toDeactivate?.name ?? 'service'}?`}
+        confirmLabel="Remove from price list"
+        loading={deactivating}
+        onConfirm={deactivate}
+        onClose={() => setToDeactivate(null)}
+      >
+        Customers won’t see it or be able to request it. Existing repairs for this service aren’t affected.
+      </ConfirmDialog>
+    </div>
   )
 }

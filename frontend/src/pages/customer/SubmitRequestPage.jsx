@@ -1,88 +1,107 @@
-import { Send } from 'lucide-react'
+import { Laptop, PackageOpen, Plug, RefreshCw, Smartphone } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Button } from '../../components/ui/Button.jsx'
+import { PageHeader, SegmentedControl } from '../../components/ui/Controls.jsx'
+import { Alert, EmptyState, LoadingRegion, Skeleton } from '../../components/ui/Feedback.jsx'
+import { Field } from '../../components/ui/Field.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useToast } from '../../hooks/useToast.js'
 import { listActiveServices } from '../../services/catalogueService.js'
 import { submitRepairRequest } from '../../services/repairRequestService.js'
-import '../../styles/auth.css'
-import '../../styles/catalogue.css'
 import '../../styles/requests.css'
 import { getApiErrorMessage } from '../../utils/error.js'
-import {
-  getRecentRequests,
-  saveRecentRequest,
-} from '../../utils/recentRequests.js'
+import { formatServicePrice } from '../../utils/format.js'
+import { saveRecentRequest } from '../../utils/recentRequests.js'
 
 const DEVICE_TYPES = [
-  { value: 'smartphone', label: 'Smartphone' },
-  { value: 'laptop', label: 'Laptop' },
-  { value: 'other', label: 'Other Electronics' },
+  { value: 'smartphone', label: 'Phone', icon: Smartphone },
+  { value: 'laptop', label: 'Laptop', icon: Laptop },
+  { value: 'other', label: 'Other', icon: Plug },
 ]
 
-function formatServicePricing(service) {
-  if (!service) {
-    return ''
+const PROBLEM_MIN = 10
+const PROBLEM_MAX = 1000
+
+function validate(values) {
+  const errors = {}
+  if (!values.serviceId) {
+    errors.serviceId = 'Choose the service closest to your problem.'
   }
-  if (service.price_type === 'fixed' && typeof service.price === 'number') {
-    return `$${service.price.toFixed(2)} (Fixed)`
+  if (!values.deviceBrand.trim()) {
+    errors.deviceBrand = 'Enter the brand, like Apple or Samsung.'
   }
-  if (service.price_type === 'starting' && typeof service.price === 'number') {
-    return `From $${service.price.toFixed(2)}`
+  if (!values.deviceModel.trim()) {
+    errors.deviceModel = 'Enter the model, like iPhone 13.'
   }
-  return 'Requires diagnosis'
+  const problemLength = values.problemDescription.trim().length
+  if (problemLength < PROBLEM_MIN) {
+    errors.problemDescription = `Describe the problem in at least ${PROBLEM_MIN} characters.`
+  } else if (problemLength > PROBLEM_MAX) {
+    errors.problemDescription = `Keep it under ${PROBLEM_MAX} characters.`
+  }
+  return errors
+}
+
+function FormSkeleton() {
+  return (
+    <LoadingRegion label="Loading services">
+      <div className="panel panel-section form-stack">
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className="field">
+            <Skeleton width={110} height={14} />
+            <Skeleton height={40} radius={8} />
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
+  )
 }
 
 export function SubmitRequestPage() {
   const { user } = useAuth()
+  const toast = useToast()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const preselectedServiceId = searchParams.get('serviceId') ?? ''
 
   const [services, setServices] = useState([])
   const [loadingServices, setLoadingServices] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reloadCount, setReloadCount] = useState(0)
 
-  const [serviceId, setServiceId] = useState(preselectedServiceId)
-  const [deviceType, setDeviceType] = useState('smartphone')
-  const [deviceBrand, setDeviceBrand] = useState('')
-  const [deviceModel, setDeviceModel] = useState('')
-  const [problemDescription, setProblemDescription] = useState('')
-
+  const [values, setValues] = useState({
+    serviceId: searchParams.get('serviceId') ?? '',
+    deviceType: 'smartphone',
+    deviceBrand: '',
+    deviceModel: '',
+    problemDescription: '',
+  })
+  const [touched, setTouched] = useState({})
+  const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const recentRequests = useMemo(
-    () => getRecentRequests(user?.id),
-    [user?.id],
-  )
-
   useEffect(() => {
     let cancelled = false
-
     listActiveServices()
       .then((data) => {
         if (cancelled) {
           return
         }
-        const activeList = Array.isArray(data) ? data : []
-        setServices(activeList)
+        const list = Array.isArray(data) ? data : []
+        setServices(list)
         setLoadError('')
-
-        if (activeList.length > 0) {
-          setServiceId((current) => {
-            const matches = activeList.some(
-              (item) => String(item.id) === String(current),
-            )
-            return matches ? String(current) : String(activeList[0].id)
-          })
-        }
+        // Keep a pre-selected service only if it is still active.
+        setValues((current) => ({
+          ...current,
+          serviceId: list.some((item) => String(item.id) === String(current.serviceId))
+            ? String(current.serviceId)
+            : '',
+        }))
       })
       .catch((err) => {
         if (!cancelled) {
-          setLoadError(
-            getApiErrorMessage(err, 'Could not load available repair services.'),
-          )
+          setLoadError(getApiErrorMessage(err, 'Check your connection and try again.'))
         }
       })
       .finally(() => {
@@ -90,18 +109,39 @@ export function SubmitRequestPage() {
           setLoadingServices(false)
         }
       })
-
     return () => {
       cancelled = true
     }
   }, [reloadCount])
 
-  const selectedService = useMemo(
-    () => services.find((item) => String(item.id) === String(serviceId)) ?? null,
-    [services, serviceId],
-  )
+  const servicesByCategory = useMemo(() => {
+    const map = new Map()
+    for (const service of services) {
+      map.set(service.category, [...(map.get(service.category) ?? []), service])
+    }
+    return Array.from(map.entries())
+  }, [services])
 
-  function handleRetryLoad() {
+  const selectedService = services.find((item) => String(item.id) === String(values.serviceId)) ?? null
+  const selectedPrice = formatServicePrice(selectedService)
+  const errors = validate(values)
+  const showError = (name) => (submitted || touched[name] ? errors[name] : undefined)
+  const problemLength = values.problemDescription.trim().length
+
+  function setField(name, value) {
+    setValues((current) => ({ ...current, [name]: value }))
+  }
+
+  function change(event) {
+    setField(event.target.name, event.target.value)
+  }
+
+  function blur(event) {
+    const { name } = event.target
+    setTouched((current) => ({ ...current, [name]: true }))
+  }
+
+  function retryLoad() {
     setLoadingServices(true)
     setLoadError('')
     setReloadCount((count) => count + 1)
@@ -109,269 +149,210 @@ export function SubmitRequestPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    setSubmitted(true)
     setSubmitError('')
-
-    const trimmedBrand = deviceBrand.trim()
-    const trimmedModel = deviceModel.trim()
-    const trimmedProblem = problemDescription.trim()
-
-    if (!serviceId) {
-      setSubmitError('Please select a repair service.')
-      return
-    }
-    if (!trimmedBrand) {
-      setSubmitError('Device brand is required.')
-      return
-    }
-    if (!trimmedModel) {
-      setSubmitError('Device model is required.')
-      return
-    }
-    if (trimmedProblem.length < 10 || trimmedProblem.length > 1000) {
-      setSubmitError(
-        'Problem description must be between 10 and 1000 characters.',
-      )
+    const firstInvalid = Object.keys(errors)[0]
+    if (firstInvalid) {
+      document.querySelector(`[name="${firstInvalid}"]`)?.focus()
       return
     }
 
     setSubmitting(true)
     try {
+      const deviceBrand = values.deviceBrand.trim()
+      const deviceModel = values.deviceModel.trim()
       const created = await submitRepairRequest({
-        serviceId: Number(serviceId),
-        deviceType,
-        deviceBrand: trimmedBrand,
-        deviceModel: trimmedModel,
-        problemDescription: trimmedProblem,
+        serviceId: Number(values.serviceId),
+        deviceType: values.deviceType,
+        deviceBrand,
+        deviceModel,
+        problemDescription: values.problemDescription.trim(),
       })
-
       saveRecentRequest(user?.id, {
         id: created.id,
         reference_number: created.reference_number,
-        device_brand: trimmedBrand,
-        device_model: trimmedModel,
+        device_brand: deviceBrand,
+        device_model: deviceModel,
         created_at: created.created_at,
       })
-
-      navigate(`/requests/${created.id}`, {
-        state: {
-          justSubmitted: true,
-          referenceNumber: created.reference_number,
-        },
-      })
+      toast.success('Repair requested', `Your reference is ${created.reference_number}.`)
+      navigate(`/requests/${created.id}`)
     } catch (err) {
-      setSubmitError(
-        getApiErrorMessage(err, 'Failed to submit repair request.'),
-      )
+      setSubmitError(getApiErrorMessage(err, 'Your request wasn’t sent. Try again in a moment.'))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const trimmedProblemLength = problemDescription.trim().length
-  const counterInvalid =
-    trimmedProblemLength > 0 &&
-    (trimmedProblemLength < 10 || trimmedProblemLength > 1000)
-
   return (
-    <section className="request-page-container">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Submit Repair Request</h1>
-          <p className="page-subtitle">
-            Tell us about your device and the issue so our technicians can review it.
-          </p>
-        </div>
-        <Link to="/" className="btn btn--ghost">
-          Browse Services
-        </Link>
-      </div>
+    <div className="submit-page">
+      <PageHeader
+        title="Request a repair"
+        description="Tell us about the device and what’s wrong. It takes about a minute."
+      />
 
-      {loadingServices && (
-        <div className="state-box" role="status">
-          <p className="state-box-title">Loading available services...</p>
-        </div>
-      )}
+      {loadingServices && <FormSkeleton />}
 
       {!loadingServices && loadError && (
-        <div className="state-box" role="alert">
-          <p className="state-box-title">Unable to load services</p>
-          <p className="state-box-text">{loadError}</p>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={handleRetryLoad}
-          >
-            Retry
-          </button>
-        </div>
+        <Alert
+          tone="error"
+          title="Couldn’t load services"
+          action={
+            <Button size="sm" icon={RefreshCw} onClick={retryLoad}>
+              Try again
+            </Button>
+          }
+        >
+          {loadError}
+        </Alert>
       )}
 
       {!loadingServices && !loadError && services.length === 0 && (
-        <div className="state-box">
-          <p className="state-box-title">No active services available</p>
-          <p className="state-box-text">
-            Repair requests can only be submitted for active services in our catalogue.
-          </p>
-          <Link to="/" className="btn btn--ghost">
-            Back to Catalogue
-          </Link>
+        <div className="panel">
+          <EmptyState icon={PackageOpen} title="No services are open for requests" action={<Button to="/">See prices</Button>}>
+            The shop isn’t taking online requests right now. Message us on WhatsApp instead.
+          </EmptyState>
         </div>
       )}
 
       {!loadingServices && !loadError && services.length > 0 && (
-        <div className="request-card">
-          {submitError && (
-            <div className="form-alert form-alert--error" role="alert">
-              {submitError}
-            </div>
-          )}
-
-          <form className="request-form" onSubmit={handleSubmit} noValidate>
-            <div className="form-group">
-              <label htmlFor="request-service" className="form-label">
-                Repair Service
-              </label>
-              <select
-                id="request-service"
-                className="form-select"
-                value={serviceId}
-                onChange={(event) => setServiceId(event.target.value)}
-                required
-              >
-                {services.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.category} — {service.name} (
-                    {formatServicePricing(service)})
+        <div className="split split--side-last">
+          <form className="panel" onSubmit={handleSubmit} noValidate>
+            <fieldset className="panel-section form-section">
+              <legend className="form-section-title">Service</legend>
+              <Field id="request-service" label="What do you need?" error={showError('serviceId')}>
+                <select className="input" name="serviceId" value={values.serviceId} onChange={change} onBlur={blur}>
+                  <option value="" disabled>
+                    Choose a service
                   </option>
-                ))}
-              </select>
-            </div>
+                  {servicesByCategory.map(([category, items]) => (
+                    <optgroup key={category} label={category}>
+                      {items.map((service) => (
+                        <option key={service.id} value={service.id}>
+                          {service.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
+            </fieldset>
 
-            {selectedService && (
-              <div className="service-summary-box">
-                <div className="service-summary-header">
-                  <span>{selectedService.name}</span>
-                  <span>{formatServicePricing(selectedService)}</span>
+            <fieldset className="panel-section form-section">
+              <legend className="form-section-title">Device</legend>
+              <div className="form-stack">
+                <div className="field">
+                  <span className="field-label" id="device-type-label">
+                    Type
+                  </span>
+                  <SegmentedControl
+                    label="Device type"
+                    name="deviceType"
+                    value={values.deviceType}
+                    onChange={(value) => setField('deviceType', value)}
+                    options={DEVICE_TYPES}
+                  />
                 </div>
-                {selectedService.description && (
-                  <p className="service-summary-desc">
-                    {selectedService.description}
-                  </p>
-                )}
+                <div className="form-grid">
+                  <Field id="request-brand" label="Brand" error={showError('deviceBrand')}>
+                    <input
+                      className="input"
+                      name="deviceBrand"
+                      value={values.deviceBrand}
+                      onChange={change}
+                      onBlur={blur}
+                      placeholder="Apple"
+                      maxLength={100}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <Field id="request-model" label="Model" error={showError('deviceModel')}>
+                    <input
+                      className="input"
+                      name="deviceModel"
+                      value={values.deviceModel}
+                      onChange={change}
+                      onBlur={blur}
+                      placeholder="iPhone 13"
+                      maxLength={100}
+                      autoComplete="off"
+                    />
+                  </Field>
+                </div>
               </div>
-            )}
+            </fieldset>
 
-            <div className="form-group">
-              <label htmlFor="request-device-type" className="form-label">
-                Device Type
-              </label>
-              <select
-                id="request-device-type"
-                className="form-select"
-                value={deviceType}
-                onChange={(event) => setDeviceType(event.target.value)}
-                required
-              >
-                {DEVICE_TYPES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="request-brand" className="form-label">
-                  Brand
-                </label>
-                <input
-                  id="request-brand"
-                  type="text"
-                  className="form-input"
-                  value={deviceBrand}
-                  onChange={(event) => setDeviceBrand(event.target.value)}
-                  placeholder="e.g. Apple, Samsung, Dell"
-                  maxLength={100}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="request-model" className="form-label">
-                  Model
-                </label>
-                <input
-                  id="request-model"
-                  type="text"
-                  className="form-input"
-                  value={deviceModel}
-                  onChange={(event) => setDeviceModel(event.target.value)}
-                  placeholder="e.g. iPhone 14 Pro, XPS 13"
-                  maxLength={100}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="request-problem" className="form-label">
-                Problem Description
-              </label>
-              <textarea
+            <fieldset className="panel-section form-section">
+              <legend className="form-section-title">Problem</legend>
+              <Field
                 id="request-problem"
-                className="form-textarea"
-                value={problemDescription}
-                onChange={(event) => setProblemDescription(event.target.value)}
-                placeholder="Describe what happened to your device and any symptoms you noticed (10–1000 characters)..."
-                minLength={10}
-                maxLength={1000}
-                required
-              />
-              <div className="field-hint-row">
-                <span>Minimum 10 characters</span>
-                <span className={counterInvalid ? 'char-counter--invalid' : ''}>
-                  {trimmedProblemLength} / 1000
-                </span>
-              </div>
+                label="What’s wrong with it?"
+                error={showError('problemDescription')}
+                hint="When it started, what you see, and anything you’ve already tried."
+                aside={
+                  <span className={`char-count ${problemLength > PROBLEM_MAX ? 'char-count--over' : ''}`}>
+                    {problemLength}/{PROBLEM_MAX}
+                  </span>
+                }
+              >
+                <textarea
+                  className="input"
+                  name="problemDescription"
+                  value={values.problemDescription}
+                  onChange={change}
+                  onBlur={blur}
+                  rows={5}
+                  placeholder="The screen cracked after a drop. Touch still works at the top but not the bottom."
+                />
+              </Field>
+            </fieldset>
+
+            <div className="panel-section form-submit">
+              {submitError && <Alert tone="error">{submitError}</Alert>}
+              <Button type="submit" variant="primary" size="lg" loading={submitting}>
+                {submitting ? 'Sending request' : 'Send repair request'}
+              </Button>
+              <p className="muted">The shop reviews your request and sends you a quote to approve or decline.</p>
+            </div>
+          </form>
+
+          <aside className="split-side">
+            <div className="panel panel-section">
+              <p className="subheading">Selected service</p>
+              {selectedService ? (
+                <div className="service-summary">
+                  <p className="service-summary-name">{selectedService.name}</p>
+                  <p className="service-summary-price">{selectedPrice.amount}</p>
+                  <p className="muted">{selectedPrice.note}</p>
+                  {selectedService.description && (
+                    <p className="service-summary-desc">{selectedService.description}</p>
+                  )}
+                </div>
+              ) : (
+                <p className="muted">Choose a service to see its price.</p>
+              )}
             </div>
 
-            <button
-              type="submit"
-              className="btn btn--primary btn--full"
-              disabled={submitting}
-            >
-              <Send size={16} aria-hidden="true" />
-              <span>
-                {submitting ? 'Submitting request...' : 'Submit Repair Request'}
-              </span>
-            </button>
-          </form>
+            <div className="panel panel-section">
+              <p className="subheading">What happens next</p>
+              <ol className="next-steps">
+                <li>
+                  <strong>We inspect your device</strong>
+                  <span>A technician checks the problem and prepares a quote.</span>
+                </li>
+                <li>
+                  <strong>You approve the quote</strong>
+                  <span>Approve or decline it here.</span>
+                </li>
+                <li>
+                  <strong>We repair and test it</strong>
+                  <span>Follow each step here until it’s ready for pickup.</span>
+                </li>
+              </ol>
+            </div>
+          </aside>
         </div>
       )}
-
-      {recentRequests.length > 0 && (
-        <div className="request-card">
-          <h2 className="recent-requests-title">Your Recent Requests</h2>
-          <ul className="recent-requests-list">
-            {recentRequests.map((item) => (
-              <li key={item.id} className="recent-request-item">
-                <div>
-                  <span className="recent-request-ref">
-                    {item.reference_number}
-                  </span>
-                  <span className="recent-request-device">
-                    {item.device_brand} {item.device_model}
-                  </span>
-                </div>
-                <Link to={`/requests/${item.id}`} className="btn btn--ghost">
-                  View Details
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
+    </div>
   )
 }
