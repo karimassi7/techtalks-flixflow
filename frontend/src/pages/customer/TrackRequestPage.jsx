@@ -1,55 +1,69 @@
-import { Search } from 'lucide-react'
+import { ChevronRight, SearchX } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { StatusBadge } from '../../components/StatusBadge.jsx'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ReferenceTag } from '../../components/RepairProgress.jsx'
+import { RepairTicket } from '../../components/RepairTicket.jsx'
 import { StatusTimeline } from '../../components/StatusTimeline.jsx'
+import { REFERENCE_EXAMPLE, TrackForm } from '../../components/TrackForm.jsx'
+import { PageHeader } from '../../components/ui/Controls.jsx'
+import { Alert, EmptyState, LoadingRegion, Skeleton } from '../../components/ui/Feedback.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
 import { trackByReference } from '../../services/statusService.js'
-import '../../styles/auth.css'
 import '../../styles/catalogue.css'
+import '../../styles/requests.css'
 import { getApiErrorMessage } from '../../utils/error.js'
+import { formatDate } from '../../utils/format.js'
+import { getRecentRequests } from '../../utils/recentRequests.js'
 
-function formatUpdatedAt(value) {
-  if (!value) {
-    return ''
-  }
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+function TicketSkeleton() {
+  return (
+    <LoadingRegion label="Looking up your repair">
+      <div className="panel ticket">
+        <div className="ticket-head">
+          <div className="ticket-id">
+            <Skeleton width={220} height={34} />
+            <Skeleton width={160} height={14} />
+          </div>
+          <Skeleton width={110} height={28} radius={999} />
+        </div>
+        <Skeleton height={36} />
+      </div>
+    </LoadingRegion>
+  )
 }
 
 export function TrackRequestPage() {
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialRef = (searchParams.get('ref') ?? '').trim().toUpperCase()
+  const reference = (searchParams.get('ref') ?? '').trim().toUpperCase()
 
-  const [referenceInput, setReferenceInput] = useState(initialRef)
-  const [trackingResult, setTrackingResult] = useState(null)
-  const [loading, setLoading] = useState(() => Boolean(initialRef))
-  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(() => Boolean(reference))
+  const [error, setError] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
 
+  const recent = user?.role === 'customer' ? getRecentRequests(user.id) : []
+
   useEffect(() => {
-    if (!initialRef) {
+    if (!reference) {
       return undefined
     }
-
     let cancelled = false
-
-    trackByReference(initialRef)
+    trackByReference(reference)
       .then((data) => {
         if (!cancelled) {
-          setTrackingResult(data)
-          setError('')
+          setResult(data)
+          setError(null)
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setTrackingResult(null)
-          if (err?.response?.status === 404) {
-            setError(`No repair request found for reference "${initialRef}".`)
-          } else {
-            setError(
-              getApiErrorMessage(err, 'Unable to fetch repair tracking status.'),
-            )
-          }
+          setResult(null)
+          setError(
+            err?.response?.status === 404
+              ? { notFound: true }
+              : { message: getApiErrorMessage(err, 'Check your connection and try again.') },
+          )
         }
       })
       .finally(() => {
@@ -57,23 +71,15 @@ export function TrackRequestPage() {
           setLoading(false)
         }
       })
-
     return () => {
       cancelled = true
     }
-  }, [initialRef, refreshTick])
+  }, [reference, refreshTick])
 
-  function handleSubmit(event) {
-    event.preventDefault()
-    const cleaned = referenceInput.trim().toUpperCase()
-    if (!cleaned) {
-      setError('Please enter your repair reference number (e.g. FX-2026-0001).')
-      setTrackingResult(null)
-      return
-    }
+  function search(cleaned) {
     setLoading(true)
-    setError('')
-    if (cleaned === initialRef) {
+    setError(null)
+    if (cleaned === reference) {
       setRefreshTick((tick) => tick + 1)
     } else {
       setSearchParams({ ref: cleaned }, { replace: true })
@@ -81,74 +87,71 @@ export function TrackRequestPage() {
   }
 
   return (
-    <section className="track-container">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Track Your Repair</h1>
-          <p className="page-subtitle">
-            Enter your reference number to check your device&apos;s live status and history.
-          </p>
-        </div>
+    <div className="track-page">
+      <PageHeader
+        title="Track a repair"
+        description="Enter the reference number from your receipt or confirmation."
+      />
+
+      <div className="track-page-form">
+        <TrackForm key={reference} initialValue={reference} onSearch={search} loading={loading} size="lg" autoFocus={!reference} />
       </div>
 
-      <form className="track-search-form" onSubmit={handleSubmit} noValidate>
-        <input
-          type="text"
-          className="track-input"
-          aria-label="Repair reference number"
-          value={referenceInput}
-          onChange={(event) => setReferenceInput(event.target.value)}
-          placeholder="FX-2026-0001"
-        />
-        <button type="submit" className="btn btn--primary" disabled={loading}>
-          <Search size={16} aria-hidden="true" />
-          <span>{loading ? 'Searching...' : 'Track'}</span>
-        </button>
-      </form>
+      <div className="track-page-result">
+        {loading && <TicketSkeleton />}
 
-      {error && (
-        <div className="form-alert form-alert--error" role="alert">
-          {error}
-        </div>
-      )}
-
-      {trackingResult && (
-        <article className="track-card">
-          <div className="track-card-header">
-            <div>
-              <h2 className="track-ref">{trackingResult.reference_number}</h2>
-              <span className="track-meta">
-                Last updated: {formatUpdatedAt(trackingResult.status_updated_at)}
-              </span>
-            </div>
-            <StatusBadge status={trackingResult.current_status} />
+        {!loading && error?.notFound && (
+          <div className="panel">
+            <EmptyState icon={SearchX} title={`No repair found for ${reference}`} compact>
+              Check the reference for typos. It looks like {REFERENCE_EXAMPLE}. Still stuck? Message the
+              shop on WhatsApp.
+            </EmptyState>
           </div>
+        )}
 
-          <div className="track-device-grid">
-            <div>
-              <span className="track-device-label">Device Type</span>
-              <span className="track-device-value">
-                {trackingResult.device_type}
-              </span>
-            </div>
-            <div>
-              <span className="track-device-label">Brand</span>
-              <span className="track-device-value">
-                {trackingResult.device_brand}
-              </span>
-            </div>
-            <div>
-              <span className="track-device-label">Model</span>
-              <span className="track-device-value">
-                {trackingResult.device_model}
-              </span>
-            </div>
+        {!loading && error?.message && (
+          <Alert tone="error" title="Couldn’t look up that repair">
+            {error.message}
+          </Alert>
+        )}
+
+        {!loading && result && (
+          <div className="stack">
+            <RepairTicket
+              reference={result.reference_number}
+              status={result.current_status}
+              updatedAt={result.status_updated_at}
+              device={[result.device_brand, result.device_model].filter(Boolean).join(' ')}
+            />
+            <section className="panel panel-section">
+              <div className="panel-head">
+                <h2 className="panel-title">History</h2>
+              </div>
+              <StatusTimeline entries={result.statuses} />
+            </section>
           </div>
+        )}
 
-          <h3 className="track-section-title">Status History</h3>
-          <StatusTimeline entries={trackingResult.statuses} />
-        </article>
-      )}
-    </section>
+        {!reference && !loading && recent.length > 0 && (
+          <section className="recent">
+            <h2 className="recent-title">Your recent requests</h2>
+            <ul className="recent-list panel">
+              {recent.map((item) => (
+                <li key={item.id}>
+                  <Link to={`/requests/${item.id}`} className="recent-item">
+                    <ReferenceTag value={item.reference_number} size="sm" />
+                    <span className="recent-device">
+                      {item.device_brand} {item.device_model}
+                    </span>
+                    <span className="recent-date">{formatDate(item.created_at)}</span>
+                    <ChevronRight size={16} aria-hidden="true" className="recent-chevron" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
   )
 }

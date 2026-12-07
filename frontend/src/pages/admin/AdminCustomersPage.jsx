@@ -1,153 +1,176 @@
-import { ChevronLeft, ChevronRight, RefreshCw, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { RefreshCw, Search, Users } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Badge } from '../../components/StatusBadge.jsx'
+import { Button } from '../../components/ui/Button.jsx'
+import { PageHeader, Pagination } from '../../components/ui/Controls.jsx'
+import { Alert, EmptyState, Skeleton } from '../../components/ui/Feedback.jsx'
 import { listCustomers } from '../../services/adminService.js'
 import '../../styles/admin.css'
 import { getApiErrorMessage } from '../../utils/error.js'
+import { formatDate, initials } from '../../utils/format.js'
 
-const PAGE_SIZE = 10
-
-function formatDate(value) {
-  if (!value) {
-    return '—'
-  }
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
+const PAGE_SIZE = 20
 
 export function AdminCustomersPage() {
   const [page, setPage] = useState(1)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
-  async function loadCustomers() {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await listCustomers(page, PAGE_SIZE)
-      setResult(data)
-    } catch (loadError) {
-      setError(getApiErrorMessage(loadError, 'Could not load customers.'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [reloadTick, setReloadTick] = useState(0)
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
-    loadCustomers()
-  }, [page])
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    listCustomers(page, PAGE_SIZE)
+      .then((data) => {
+        if (!cancelled) setResult(data)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(getApiErrorMessage(err, 'Check your connection and try again.'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [page, reloadTick])
 
-  const customers = result?.items ?? []
+  const customers = useMemo(() => result?.items ?? [], [result])
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return customers
+    return customers.filter((customer) =>
+      [customer.full_name, customer.email].some((value) => value?.toLowerCase().includes(query)),
+    )
+  }, [customers, search])
   const total = result?.total ?? 0
-  const totalPages = result?.total_pages ?? 0
-  const currentPage = result?.page ?? page
 
   return (
-    <section className="admin-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Customers</h1>
-          <p className="page-subtitle">
-            View registered customer accounts and their account status.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={loadCustomers}
-          disabled={loading}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>Refresh</span>
-        </button>
-      </div>
+    <div className="admin-page">
+      <PageHeader
+        title="Customers"
+        description={loading && !result ? 'Loading accounts…' : `${total} registered ${total === 1 ? 'customer' : 'customers'}`}
+        actions={
+          <Button icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)} disabled={loading}>
+            Refresh
+          </Button>
+        }
+      />
 
-      <div className="admin-content-card">
-        <div className="admin-list-heading">
-          <div>
-            <h2>Customer accounts</h2>
-            <p>{loading ? 'Loading customers…' : `${total} registered customer${total === 1 ? '' : 's'}`}</p>
-          </div>
-          <span className="admin-count"><Users size={17} aria-hidden="true" /> {total}</span>
-        </div>
-
-        {!loading && error && (
-          <div className="state-box" role="alert">
-            <p className="state-box-title">Unable to load customers</p>
-            <p className="state-box-text">{error}</p>
-            <button type="button" className="btn btn--primary" onClick={loadCustomers}>
+      {error && !loading ? (
+        <Alert
+          tone="error"
+          title="Couldn’t load customers"
+          action={
+            <Button size="sm" icon={RefreshCw} onClick={() => setReloadTick((tick) => tick + 1)}>
               Try again
-            </button>
-          </div>
-        )}
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      ) : (
+        <div className="panel">
+          {(loading || customers.length > 0) && (
+            <div className="toolbar toolbar--end">
+              <label className="search-field">
+                <Search size={15} aria-hidden="true" />
+                <span className="sr-only">Search this page</span>
+                <input
+                  type="search"
+                  className="input"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Name or email"
+                />
+              </label>
+            </div>
+          )}
 
-        {loading && <p className="admin-state">Loading customer accounts...</p>}
+          {!loading && customers.length === 0 && (
+            <EmptyState icon={Users} title="No customers yet">
+              Customers appear here after they create an account on the site.
+            </EmptyState>
+          )}
 
-        {!loading && !error && customers.length === 0 && (
-          <p className="admin-state">No customers have registered yet.</p>
-        )}
+          {!loading && customers.length > 0 && visible.length === 0 && (
+            <EmptyState icon={Search} title="No matches on this page" compact
+              action={<Button size="sm" onClick={() => setSearch('')}>Clear search</Button>}
+            >
+              Search only looks at the customers shown on this page.
+            </EmptyState>
+          )}
 
-        {!loading && !error && customers.length > 0 && (
-          <>
-            <div className="admin-table-wrap">
-              <table className="admin-table">
+          {(loading || visible.length > 0) && (
+            <div className="table-wrap">
+              <table className="table table--stack">
                 <thead>
                   <tr>
                     <th scope="col">Customer</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Status</th>
+                    <th scope="col">Account</th>
                     <th scope="col">Joined</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {customers.map((customer) => (
-                    <tr key={customer.id}>
-                      <td data-label="Customer">{customer.full_name}</td>
-                      <td data-label="Email">{customer.email}</td>
-                      <td data-label="Status">
-                        <span
-                          className={`status-badge status-badge--${
-                            customer.is_active ? 'success' : 'danger'
-                          }`}
-                        >
-                          {customer.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td data-label="Joined">{formatDate(customer.created_at)}</td>
-                    </tr>
-                  ))}
+                  {loading
+                    ? [0, 1, 2, 3, 4].map((row) => (
+                        <tr key={row} aria-hidden="true">
+                          <td>
+                            <div className="person">
+                              <Skeleton width={32} height={32} radius={999} />
+                              <div>
+                                <Skeleton width={140} height={14} />
+                                <Skeleton width={180} height={11} className="skeleton-gap" />
+                              </div>
+                            </div>
+                          </td>
+                          <td><Skeleton width={64} height={22} radius={999} /></td>
+                          <td><Skeleton width={90} height={12} /></td>
+                        </tr>
+                      ))
+                    : visible.map((customer) => (
+                        <tr key={customer.id}>
+                          <td data-label="Customer">
+                            <div className="person">
+                              <span className="avatar" aria-hidden="true">
+                                {initials(customer.full_name)}
+                              </span>
+                              <div className="person-text">
+                                <span className="cell-primary">{customer.full_name}</span>
+                                <a className="cell-secondary cell-mail" href={`mailto:${customer.email}`}>
+                                  {customer.email}
+                                </a>
+                              </div>
+                            </div>
+                          </td>
+                          <td data-label="Account">
+                            <Badge tone={customer.is_active ? 'accent' : 'neutral'} size="sm">
+                              {customer.is_active ? 'Active' : 'Disabled'}
+                            </Badge>
+                          </td>
+                          <td data-label="Joined" className="cell-secondary cell-time">
+                            {formatDate(customer.created_at)}
+                          </td>
+                        </tr>
+                      ))}
                 </tbody>
               </table>
             </div>
+          )}
 
-            {totalPages > 1 && (
-              <nav className="admin-pagination" aria-label="Customer pages">
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => setPage((current) => current - 1)}
-                  disabled={loading || currentPage <= 1}
-                >
-                  <ChevronLeft size={16} aria-hidden="true" />
-                  Previous
-                </button>
-                <span>
-                  Page {currentPage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={loading || currentPage >= totalPages}
-                >
-                  Next
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </nav>
-            )}
-          </>
-        )}
-      </div>
-    </section>
+          <Pagination
+            page={result?.page ?? page}
+            totalPages={result?.total_pages ?? 0}
+            total={total}
+            onChange={setPage}
+            disabled={loading}
+            label="Customer pages"
+          />
+        </div>
+      )}
+    </div>
   )
 }
