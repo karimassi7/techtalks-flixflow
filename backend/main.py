@@ -58,8 +58,3 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
-cd C:\Users\Admin\Desktop\FixFlow\backend
-
-git add main.py
-git commit -m "Configure CORS for deployed frontend"
-git push origin main
