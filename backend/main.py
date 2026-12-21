@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI
 
 from src.representation.controllers.admin_controller import router as admin_router
@@ -16,12 +17,24 @@ from src.representation.controllers.status_controller import router as status_ro
 
 def create_app() -> FastAPI:
     application = FastAPI(title="FixFlow")
+
+    # Root endpoint
+    @application.get("/")
+    def root():
+        return {
+            "message": "Welcome to FixFlow API",
+            "status": "running",
+            "docs": "/docs",
+        }
+
+    # API routers
     application.include_router(auth_router, prefix="/api/v1")
     application.include_router(catalogue_router, prefix="/api/v1")
     application.include_router(status_router, prefix="/api/v1")
     application.include_router(repair_request_router, prefix="/api/v1")
     application.include_router(quotation_router, prefix="/api/v1")
     application.include_router(admin_router, prefix="/api/v1")
+
     return application
 
 
