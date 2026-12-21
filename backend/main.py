@@ -1,7 +1,10 @@
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.core.config import get_settings
 from src.representation.controllers.admin_controller import router as admin_router
 from src.representation.controllers.auth_controller import router as auth_router
 from src.representation.controllers.catalogue_controller import (
@@ -18,20 +21,16 @@ from src.representation.controllers.status_controller import router as status_ro
 
 def create_app() -> FastAPI:
     application = FastAPI(title="FixFlow")
+    settings = get_settings()
 
-    # CORS Configuration
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:5173",
-            "https://fixflow-bo7d.onrender.com",
-        ],
+        allow_origins=settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # Root Endpoint
     @application.get("/")
     def root():
         return {
@@ -40,7 +39,10 @@ def create_app() -> FastAPI:
             "docs": "/docs",
         }
 
-    # API Routers
+    @application.get("/health", tags=["health"])
+    def health_check() -> dict[str, str]:
+        return {"status": "ok"}
+
     application.include_router(auth_router, prefix="/api/v1")
     application.include_router(catalogue_router, prefix="/api/v1")
     application.include_router(status_router, prefix="/api/v1")
@@ -57,4 +59,4 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

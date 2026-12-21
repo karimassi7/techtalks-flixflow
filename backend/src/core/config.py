@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     ai_model: str = "openai/gpt-oss-20b"
     ai_timeout_seconds: float = 45.0
     ai_currency: str = "USD"
+    cors_origins: str = "http://localhost:5173"
 
     @field_validator("database_url")
     @classmethod
@@ -44,6 +45,15 @@ class Settings(BaseSettings):
         if not value.strip():
             raise ValueError("JWT_SECRET must not be empty")
         return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Return normalized, non-empty origins from CORS_ORIGINS."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
 
 @lru_cache

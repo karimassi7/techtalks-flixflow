@@ -47,7 +47,7 @@ FixFlow/
 
 ## Prerequisites
 
-- Node.js 20 or later
+- Node.js 20.19 or later, or 22.12 or later
 - Python 3.12 or later
 - PostgreSQL 15 or later
 
@@ -85,6 +85,20 @@ npm run dev
 ```
 
 The Vite development proxy is configured in `frontend/vite.config.js`. Ensure its `/api` target points to the port used by the backend before starting the frontend.
+
+## Deploy on Render
+
+The included [`render.yaml`](render.yaml) deploys a PostgreSQL database, the FastAPI service, and the React static site. It also runs database migrations before the API starts and rewrites client-side routes to `index.html`.
+
+1. In Render, create a new **Blueprint** from this repository.
+2. Provide values for the prompted variables:
+   - `AI_API_KEY` — optional; leave blank to run without AI assessment.
+   - `VITE_API_BASE_URL` — the API's public URL, including `/api/v1` (for example, `https://your-api.onrender.com/api/v1`). This value is embedded in the static frontend at build time.
+   - `CORS_ORIGINS` — the frontend's exact public origin (for example, `https://your-web.onrender.com`). Include comma-separated origins if more than one frontend is allowed.
+   - `VITE_WHATSAPP_URL` — optional support contact URL.
+3. After the first API deployment, set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME` in the API service environment, then run `python scripts/create_admin.py` from a Render Shell once.
+
+The API binds to Render's assigned `PORT` and exposes `GET /health` for deployment health checks. Do not put real secrets or database URLs in the repository.
 
 ## Repair workflow
 
